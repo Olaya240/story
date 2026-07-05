@@ -10,7 +10,7 @@
   ],
   "scripts": {
     "dev": "npm run build -w shared && concurrently \"npm run dev -w server\" \"npm run dev -w client\"",
-    "build": "npm run build -w shared && npm run build -w server && npm run build -w client",
+    "build": "npm run build -w shared && npm run build -w server && npm run build -w client && node -e \"const fs=require('fs');fs.rmSync('dist',{recursive:true,force:true});fs.cpSync('client/dist','dist',{recursive:true})\"",
     "lint": "npm run lint -w client && npm run lint -w server",
     "typecheck": "npm run typecheck -w shared && npm run typecheck -w server && npm run typecheck -w client",
     "format": "prettier --write .",
