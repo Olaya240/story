@@ -49,7 +49,7 @@ type ResetForm = z.infer<typeof resetSchema>;
 type AuthMode = "login" | "forgot" | "reset";
 
 // Demo autofill only ever ships in local dev builds — never bundled into production.
-const isDev = typeof import.meta !== "undefined" && Boolean((import.meta as any).env?.DEV);
+const isDev = import.meta.env.DEV;
 const demoLogin = isDev ? { email: "redoine.elfakir@hotels-story.com", password: "StoryConnect2026!" } : { email: "", password: "" };
 const demoForgot = isDev ? { email: "redoine.elfakir@hotels-story.com" } : { email: "" };
 const demoReset = isDev ? { token: "demo-reset-token", password: "StoryConnect2026!" } : { token: "", password: "" };

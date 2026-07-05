@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { motion, useReducedMotion, useMotionValue, useSpring, useTransform, AnimatePresence } from "framer-motion";
+import { AnimatePresence, motion, useMotionValue, useReducedMotion, useSpring, useTransform } from "framer-motion";
+import type { MotionValue } from "framer-motion";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -217,7 +218,7 @@ function Header() {
 /* Hero — dark editorial, single interactive product preview               */
 /* ---------------------------------------------------------------------- */
 
-function HeroPreview({ tiltX, tiltY }: { tiltX: any; tiltY: any }) {
+function HeroPreview({ tiltX, tiltY }: { tiltX: MotionValue<number>; tiltY: MotionValue<number> }) {
   const stats = [
     { label: "Satisfaction", value: "92%", tone: goldSoft },
     { label: "Training", value: "76%", tone: "#9db8dd" },

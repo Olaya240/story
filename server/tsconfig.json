@@ -1,6 +1,7 @@
 {
   "extends": "../tsconfig.base.json",
   "compilerOptions": {
+    "composite": true,
     "outDir": "dist",
     "rootDir": ".",
     "module": "NodeNext",
@@ -8,5 +9,6 @@
     "types": ["node"],
     "noEmit": false
   },
+  "references": [{ "path": "../shared" }],
   "include": ["src", "prisma"]
 }
