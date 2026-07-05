@@ -1,5 +1,5 @@
 {
-  "buildCommand": "npm run build -w client",
-  "outputDirectory": "client/dist",
+  "buildCommand": "node -e \"const fs=require('fs');const cp=require('child_process');const pkg=JSON.parse(fs.readFileSync('package.json','utf8'));if(Array.isArray(pkg.workspaces)&&pkg.workspaces.length){cp.execSync('npm run build -w client',{stdio:'inherit',shell:true});fs.rmSync('dist',{recursive:true,force:true});fs.cpSync('client/dist','dist',{recursive:true});}else{cp.execSync('npm run build',{stdio:'inherit',shell:true});}\"",
+  "outputDirectory": "dist",
   "installCommand": "npm install"
 }
