@@ -1,0 +1,240 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMINISTRATOR
+  HR_MANAGER
+  DEPARTMENT_MANAGER
+  EMPLOYEE
+}
+
+enum RiskLevel {
+  Low
+  Medium
+  High
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String
+  role         Role
+  employeeId   String   @unique
+  employee     Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Department {
+  id        String     @id @default(uuid())
+  name      String     @unique
+  employees Employee[]
+  courses   CourseDepartment[]
+  createdAt DateTime   @default(now())
+}
+
+model Employee {
+  id                 String        @id @default(uuid())
+  name               String
+  email              String        @unique
+  title              String
+  location           String
+  avatar             String?
+  satisfaction       Int           @default(0)
+  trainingCompletion Int           @default(0)
+  recognitionScore   Int           @default(0)
+  careerGoal         String?
+  startDate          DateTime
+  risk               RiskLevel     @default(Low)
+  departmentId       String
+  department         Department    @relation(fields: [departmentId], references: [id])
+  managerId          String?
+  manager            Employee?     @relation("ManagerReports", fields: [managerId], references: [id])
+  reports            Employee[]    @relation("ManagerReports")
+  user               User?
+  skills             Skill[]
+  newsAuthored       News[]
+  comments           Comment[]
+  recognitionsGiven  Recognition[] @relation("RecognitionsGiven")
+  recognitionsWon    Recognition[] @relation("RecognitionsWon")
+  certificates       Certificate[]
+  enrollments        Enrollment[]
+  surveyResponses    SurveyResponse[]
+  notifications      Notification[]
+  activities         Activity[]
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+}
+
+model Skill {
+  id         String   @id @default(uuid())
+  name       String
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+}
+
+model News {
+  id          String   @id @default(uuid())
+  title       String
+  category    String
+  excerpt     String
+  body        String
+  image       String?
+  pinned      Boolean  @default(false)
+  likes       Int      @default(0)
+  authorId    String
+  author      Employee @relation(fields: [authorId], references: [id])
+  comments    Comment[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Comment {
+  id         String   @id @default(uuid())
+  body       String
+  authorId   String
+  author     Employee @relation(fields: [authorId], references: [id])
+  newsId     String?
+  news       News?    @relation(fields: [newsId], references: [id], onDelete: Cascade)
+  recognitionId String?
+  recognition Recognition? @relation(fields: [recognitionId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+}
+
+model Recognition {
+  id          String   @id @default(uuid())
+  badge       String
+  category    String
+  message     String
+  reactions   Int      @default(0)
+  fromId      String
+  from        Employee @relation("RecognitionsGiven", fields: [fromId], references: [id])
+  toId        String
+  to          Employee @relation("RecognitionsWon", fields: [toId], references: [id])
+  comments    Comment[]
+  createdAt   DateTime @default(now())
+}
+
+model Course {
+  id            String             @id @default(uuid())
+  title         String
+  category      String
+  duration      String
+  level         String
+  image         String?
+  resources     Resource[]
+  quizQuestions QuizQuestion[]
+  certificates  Certificate[]
+  enrollments   Enrollment[]
+  departments   CourseDepartment[]
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+}
+
+model CourseDepartment {
+  courseId     String
+  departmentId String
+  course       Course     @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  department   Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+
+  @@id([courseId, departmentId])
+}
+
+model Resource {
+  id       String @id @default(uuid())
+  title    String
+  type     String
+  url      String
+  courseId String
+  course   Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+}
+
+model QuizQuestion {
+  id       String @id @default(uuid())
+  prompt   String
+  options  Json
+  answer   String
+  courseId String
+  course   Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+}
+
+model Enrollment {
+  id         String   @id @default(uuid())
+  progress   Int      @default(0)
+  employeeId String
+  courseId   String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  course     Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  updatedAt  DateTime @updatedAt
+
+  @@unique([employeeId, courseId])
+}
+
+model Certificate {
+  id         String   @id @default(uuid())
+  title      String
+  issuedAt   DateTime @default(now())
+  employeeId String
+  courseId   String?
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  course     Course?  @relation(fields: [courseId], references: [id])
+}
+
+model Survey {
+  id            String           @id @default(uuid())
+  title         String
+  type          String
+  anonymous     Boolean          @default(false)
+  closesAt      DateTime
+  questions     SurveyQuestion[]
+  responses     SurveyResponse[]
+  createdAt     DateTime         @default(now())
+}
+
+model SurveyQuestion {
+  id       String @id @default(uuid())
+  prompt   String
+  type     String
+  surveyId String
+  survey   Survey @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+}
+
+model SurveyResponse {
+  id         String   @id @default(uuid())
+  answers    Json
+  rating     Int?
+  comment    String?
+  surveyId   String
+  survey     Survey   @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  employeeId String?
+  employee   Employee? @relation(fields: [employeeId], references: [id])
+  createdAt  DateTime @default(now())
+}
+
+model Notification {
+  id         String   @id @default(uuid())
+  type       String
+  title      String
+  body       String?
+  unread     Boolean  @default(true)
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+}
+
+model Activity {
+  id         String   @id @default(uuid())
+  action     String
+  module     String
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+}
+
+
