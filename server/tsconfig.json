@@ -6,9 +6,19 @@
     "rootDir": ".",
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
-    "types": ["node"],
+    "types": [
+      "node"
+    ],
     "noEmit": false
   },
-  "references": [{ "path": "../shared" }],
-  "include": ["src", "prisma"]
+  "references": [
+    {
+      "path": "../shared"
+    }
+  ],
+  "include": [
+    "index.ts",
+    "src",
+    "prisma"
+  ]
 }

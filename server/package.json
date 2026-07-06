@@ -13,7 +13,7 @@
     "db:migrate": "prisma migrate dev",
     "db:seed": "tsx prisma/seed.ts",
     "build:shared": "tsc -p ../shared/tsconfig.json",
-    "build:client": "npm --prefix .. install && npm --prefix ../shared run build && npm --prefix ../client run build && node -e \"const fs=require('fs');fs.rmSync('dist',{recursive:true,force:true});fs.cpSync('../client/dist','dist',{recursive:true})\""
+    "build:client": "npm --prefix .. install && npm --prefix ../shared run build && npm --prefix ../client run build && npm run build && node scripts/prepare-vercel-output.mjs"
   },
   "dependencies": {
     "@prisma/client": "^6.0.1",

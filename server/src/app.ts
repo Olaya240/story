@@ -8,19 +8,29 @@ import { errorHandler, notFound } from "./middlewares/error.js";
 import { authRoutes } from "./routes/authRoutes.js";
 import { moduleRoutes } from "./routes/moduleRoutes.js";
 
-export const app = express();
+type CreateAppOptions = {
+  configureStatic?: (app: express.Express) => void;
+};
 
-app.use(helmet());
-app.use(cors({ origin: env.CLIENT_ORIGIN, credentials: true }));
-app.use(express.json({ limit: "1mb" }));
-app.use(morgan(env.NODE_ENV === "production" ? "combined" : "dev"));
+export const createApp = ({ configureStatic }: CreateAppOptions = {}) => {
+  const app = express();
 
-app.get("/health", (_req, res) => {
-  res.json({ status: "ok", service: "story-connect-api" });
-});
+  app.use(helmet());
+  app.use(cors({ origin: env.CLIENT_ORIGIN, credentials: true }));
+  app.use(express.json({ limit: "1mb" }));
+  app.use(morgan(env.NODE_ENV === "production" ? "combined" : "dev"));
 
-app.use("/api/auth", authRoutes);
-app.use("/api", authenticate, moduleRoutes);
-app.use(notFound);
-app.use(errorHandler);
+  app.get("/health", (_req, res) => {
+    res.json({ status: "ok", service: "story-connect-api" });
+  });
 
+  app.use("/api/auth", authRoutes);
+  app.use("/api", authenticate, moduleRoutes);
+  configureStatic?.(app);
+  app.use(notFound);
+  app.use(errorHandler);
+
+  return app;
+};
+
+export const app = createApp();
