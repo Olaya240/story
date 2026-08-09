@@ -1,6 +1,14 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { AppLayout } from "@/layouts/AppLayout";
 import { useAuth } from "@/contexts/AuthContext";
+import { RoleGuard } from "@/components/auth/RoleGuard";
+import AdminPage from "@/pages/AdminPage";
+import AdminRolesPage from "@/pages/AdminRolesPage";
+import AdminDepartmentsPage from "@/pages/AdminDepartmentsPage";
+import AdminAuditLogsPage from "@/pages/AdminAuditLogsPage";
+import AdminAiSettingsPage from "@/pages/AdminAiSettingsPage";
+import AdminAiAnalyticsPage from "@/pages/AdminAiAnalyticsPage";
+import AiAssistantPage from "@/pages/AiAssistantPage";
 import AnalyticsPage from "@/pages/AnalyticsPage";
 import CareerPage from "@/pages/CareerPage";
 import DashboardPage from "@/pages/DashboardPage";
@@ -17,6 +25,9 @@ import RecognitionPage from "@/pages/RecognitionPage";
 import SettingsPage from "@/pages/SettingsPage";
 import SurveysPage from "@/pages/SurveysPage";
 import TrainingPage from "@/pages/TrainingPage";
+import CourseDetailPage from "@/pages/CourseDetailPage";
+import RegisterPage from "@/pages/RegisterPage";
+import ForgotPasswordPage from "@/pages/ForgotPasswordPage";
 
 function ProtectedRoute() {
   const { isAuthenticated } = useAuth();
@@ -28,21 +39,150 @@ export default function App() {
     <Routes>
       <Route path="/" element={<LandingPage />} />
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/register" element={<RegisterPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+
       <Route path="/app" element={<ProtectedRoute />}>
+        {/* Dynamic Role-Based Dashboard Dispatcher */}
         <Route index element={<DashboardPage />} />
-        <Route path="employees" element={<EmployeesPage />} />
-        <Route path="employees/:id" element={<EmployeeDetailsPage />} />
-        <Route path="news" element={<NewsPage />} />
+
+        {/* Directory & Team Management */}
+        <Route
+          path="employees"
+          element={
+            <RoleGuard allowedRoles={["ADMINISTRATOR", "HR_MANAGER", "DEPARTMENT_MANAGER"]}>
+              <EmployeesPage />
+            </RoleGuard>
+          }
+        />
+        <Route
+          path="employees/:id"
+          element={
+            <RoleGuard allowedRoles={["ADMINISTRATOR", "HR_MANAGER", "DEPARTMENT_MANAGER"]}>
+              <EmployeeDetailsPage />
+            </RoleGuard>
+          }
+        />
+
+        {/* Super Admin Specific Governance Pages */}
+        <Route
+          path="roles"
+          element={
+            <RoleGuard allowedRoles={["ADMINISTRATOR"]}>
+              <AdminRolesPage />
+            </RoleGuard>
+          }
+        />
+        <Route
+          path="departments"
+          element={
+            <RoleGuard allowedRoles={["ADMINISTRATOR"]}>
+              <AdminDepartmentsPage />
+            </RoleGuard>
+          }
+        />
+        <Route
+          path="audit-logs"
+          element={
+            <RoleGuard allowedRoles={["ADMINISTRATOR"]}>
+              <AdminAuditLogsPage />
+            </RoleGuard>
+          }
+        />
+        <Route
+          path="ai-settings"
+          element={
+            <RoleGuard allowedRoles={["ADMINISTRATOR"]}>
+              <AdminAiSettingsPage />
+            </RoleGuard>
+          }
+        />
+        <Route
+          path="ai-analytics"
+          element={
+            <RoleGuard allowedRoles={["ADMINISTRATOR"]}>
+              <AdminAiAnalyticsPage />
+            </RoleGuard>
+          }
+        />
+
+        {/* Communications & News */}
+        <Route
+          path="news"
+          element={
+            <RoleGuard allowedRoles={["ADMINISTRATOR", "HR_MANAGER", "DEPARTMENT_MANAGER", "EMPLOYEE"]}>
+              <NewsPage />
+            </RoleGuard>
+          }
+        />
+
+        {/* Recognition & Culture */}
         <Route path="recognition" element={<RecognitionPage />} />
+
+        {/* Learning & Training */}
         <Route path="training" element={<TrainingPage />} />
-        <Route path="career" element={<CareerPage />} />
-        <Route path="surveys" element={<SurveysPage />} />
-        <Route path="analytics" element={<AnalyticsPage />} />
+        <Route path="training/mastering-vip" element={<CourseDetailPage />} />
+        <Route path="training/:id" element={<CourseDetailPage />} />
+
+        {/* Career Development */}
+        <Route
+          path="career"
+          element={
+            <RoleGuard allowedRoles={["EMPLOYEE", "DEPARTMENT_MANAGER", "HR_MANAGER"]}>
+              <CareerPage />
+            </RoleGuard>
+          }
+        />
+
+        {/* AI Assistant */}
+        <Route path="ai-assistant" element={<AiAssistantPage />} />
+
+        {/* Surveys */}
+        <Route
+          path="surveys"
+          element={
+            <RoleGuard allowedRoles={["ADMINISTRATOR", "HR_MANAGER", "EMPLOYEE"]}>
+              <SurveysPage />
+            </RoleGuard>
+          }
+        />
+
+        {/* Enterprise Analytics */}
+        <Route
+          path="analytics"
+          element={
+            <RoleGuard allowedRoles={["ADMINISTRATOR", "HR_MANAGER"]}>
+              <AnalyticsPage />
+            </RoleGuard>
+          }
+        />
+
+        {/* Super Admin Control */}
+        <Route
+          path="admin"
+          element={
+            <RoleGuard allowedRoles={["ADMINISTRATOR"]}>
+              <AdminPage />
+            </RoleGuard>
+          }
+        />
+
+        {/* Platform Settings */}
+        <Route
+          path="settings"
+          element={
+            <RoleGuard allowedRoles={["ADMINISTRATOR", "HR_MANAGER"]}>
+              <SettingsPage />
+            </RoleGuard>
+          }
+        />
+
+        {/* Common Pages */}
         <Route path="notifications" element={<NotificationsPage />} />
         <Route path="profile" element={<ProfilePage />} />
-        <Route path="settings" element={<SettingsPage />} />
         <Route path="help" element={<HelpCenterPage />} />
       </Route>
+
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );

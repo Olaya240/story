@@ -1,0 +1,27 @@
+# Story Connect AI Service — Python Dependencies
+# Install: pip install -r requirements.txt
+
+# ── Web Framework ─────────────────────────────────────────────────────────────
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+python-multipart>=0.0.9        # PDF / Form file upload support
+
+# ── Data Validation ───────────────────────────────────────────────────────────
+pydantic>=2.7.0
+pydantic-settings>=2.3.0
+
+# ── Database — Async PostgreSQL ───────────────────────────────────────────────
+sqlalchemy[asyncio]>=2.0.0     # ORM + async engine
+asyncpg>=0.29.0                # Async PostgreSQL driver
+alembic>=1.13.0                # Database migrations
+
+# ── RAG Vector Store & Embeddings ─────────────────────────────────────────────
+chromadb>=1.5.0                # Local persistent vector database
+sentence-transformers>=3.0.0   # Local dense embeddings (all-MiniLM-L6-v2)
+pypdf>=4.0.0                   # PDF text extraction
+
+# ── HTTP Client (Ollama) ──────────────────────────────────────────────────────
+requests>=2.32.0
+
+# ── Utilities ─────────────────────────────────────────────────────────────────
+python-dotenv>=1.0.0           # .env file loading

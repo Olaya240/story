@@ -97,6 +97,40 @@ export type AuthUser = Pick<Employee, "id" | "name" | "email" | "role" | "depart
 
 export const employees: Employee[] = [
   {
+    id: "emp-hr-01",
+    name: "Sophia Laurent",
+    email: "sophia.laurent@hotels-story.com",
+    role: "HR_MANAGER",
+    department: "People & Culture",
+    title: "Director of People & Culture",
+    location: "Hotel Story Le Carrousel",
+    avatar: "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=256&q=80",
+    satisfaction: 92,
+    trainingCompletion: 95,
+    recognitionScore: 90,
+    skills: ["Talent Management", "Strategic HR", "Workforce Engagement"],
+    careerGoal: "Elevate global employee experience across all properties",
+    startDate: "2020-01-15",
+    risk: "Low"
+  },
+  {
+    id: "emp-admin-01",
+    name: "Arthur Pendelton",
+    email: "arthur.pendelton@hotels-story.com",
+    role: "ADMINISTRATOR",
+    department: "Engineering",
+    title: "System Super Admin",
+    location: "Operations HQ",
+    avatar: "https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?auto=format&fit=crop&w=256&q=80",
+    satisfaction: 95,
+    trainingCompletion: 98,
+    recognitionScore: 92,
+    skills: ["System Control", "Security Auditing", "Platform Governance"],
+    careerGoal: "Maintain zero downtime and enterprise-grade security",
+    startDate: "2019-05-10",
+    risk: "Low"
+  },
+  {
     id: "emp-001",
     name: "Redoine El Fakir",
     email: "redoine.elfakir@hotels-story.com",

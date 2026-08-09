@@ -20,56 +20,82 @@ enum RiskLevel {
   High
 }
 
+enum GoalStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+  BEHIND
+}
+
+enum PromotionStatus {
+  NOMINATED
+  UNDER_REVIEW
+  APPROVED
+  DECLINED
+}
+
 model User {
-  id           String   @id @default(uuid())
-  email        String   @unique
+  id           String     @id @default(uuid())
+  email        String     @unique
   passwordHash String
   role         Role
-  employeeId   String   @unique
-  employee     Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  employeeId   String         @unique
+  employee     Employee       @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  auditLogs     AuditLog[]
+  conversations  Conversation[]
+  notifications  Notification[]
+  fileUploads    FileUpload[]
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
 }
 
 model Department {
-  id        String     @id @default(uuid())
-  name      String     @unique
+  id        String             @id @default(uuid())
+  name      String             @unique
+  code      String?            @unique
   employees Employee[]
   courses   CourseDepartment[]
-  createdAt DateTime   @default(now())
+  createdAt DateTime           @default(now())
 }
 
 model Employee {
-  id                 String        @id @default(uuid())
+  id                 String           @id @default(uuid())
   name               String
-  email              String        @unique
+  email              String           @unique
   title              String
-  location           String
+  location           String           @default("Hotel Story Le Carrousel")
   avatar             String?
-  satisfaction       Int           @default(0)
-  trainingCompletion Int           @default(0)
-  recognitionScore   Int           @default(0)
+  phone              String?
+  biography          String?          @db.Text
+  satisfaction       Int              @default(80)
+  trainingCompletion Int              @default(75)
+  recognitionScore   Int              @default(80)
   careerGoal         String?
-  startDate          DateTime
-  risk               RiskLevel     @default(Low)
+  startDate          DateTime         @default(now())
+  status             String           @default("Active")
+  risk               RiskLevel        @default(Low)
   departmentId       String
-  department         Department    @relation(fields: [departmentId], references: [id])
+  department         Department       @relation(fields: [departmentId], references: [id])
   managerId          String?
-  manager            Employee?     @relation("ManagerReports", fields: [managerId], references: [id])
-  reports            Employee[]    @relation("ManagerReports")
+  manager            Employee?        @relation("ManagerReports", fields: [managerId], references: [id])
+  reports            Employee[]       @relation("ManagerReports")
   user               User?
   skills             Skill[]
   newsAuthored       News[]
   comments           Comment[]
-  recognitionsGiven  Recognition[] @relation("RecognitionsGiven")
-  recognitionsWon    Recognition[] @relation("RecognitionsWon")
+  recognitionsGiven  Recognition[]    @relation("RecognitionsGiven")
+  recognitionsWon    Recognition[]    @relation("RecognitionsWon")
   certificates       Certificate[]
   enrollments        Enrollment[]
   surveyResponses    SurveyResponse[]
-  notifications      Notification[]
   activities         Activity[]
-  createdAt          DateTime      @default(now())
-  updatedAt          DateTime      @updatedAt
+  goals              Goal[]
+  promotionsGiven    Promotion[]      @relation("PromotionsNominated")
+  promotionsTarget   Promotion[]      @relation("PromotionsTarget")
+  careers            Career[]
+  attachments        Attachment[]
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
 }
 
 model Skill {
@@ -80,61 +106,74 @@ model Skill {
 }
 
 model News {
-  id          String   @id @default(uuid())
+  id          String       @id @default(uuid())
   title       String
   category    String
   excerpt     String
-  body        String
+  body        String       @db.Text
   image       String?
-  pinned      Boolean  @default(false)
-  likes       Int      @default(0)
+  pinned      Boolean      @default(false)
+  likes       Int          @default(0)
   authorId    String
-  author      Employee @relation(fields: [authorId], references: [id])
+  author      Employee     @relation(fields: [authorId], references: [id])
   comments    Comment[]
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  attachments Attachment[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
 }
 
 model Comment {
-  id         String   @id @default(uuid())
-  body       String
-  authorId   String
-  author     Employee @relation(fields: [authorId], references: [id])
-  newsId     String?
-  news       News?    @relation(fields: [newsId], references: [id], onDelete: Cascade)
+  id            String       @id @default(uuid())
+  body          String       @db.Text
+  authorId      String
+  author        Employee     @relation(fields: [authorId], references: [id])
+  newsId        String?
+  news          News?        @relation(fields: [newsId], references: [id], onDelete: Cascade)
   recognitionId String?
-  recognition Recognition? @relation(fields: [recognitionId], references: [id], onDelete: Cascade)
-  createdAt  DateTime @default(now())
+  recognition   Recognition? @relation(fields: [recognitionId], references: [id], onDelete: Cascade)
+  createdAt     DateTime     @default(now())
 }
 
 model Recognition {
-  id          String   @id @default(uuid())
-  badge       String
-  category    String
-  message     String
-  reactions   Int      @default(0)
-  fromId      String
-  from        Employee @relation("RecognitionsGiven", fields: [fromId], references: [id])
-  toId        String
-  to          Employee @relation("RecognitionsWon", fields: [toId], references: [id])
-  comments    Comment[]
-  createdAt   DateTime @default(now())
+  id        String    @id @default(uuid())
+  badge     String
+  category  String
+  message   String    @db.Text
+  reactions Int       @default(0)
+  fromId    String
+  from      Employee  @relation("RecognitionsGiven", fields: [fromId], references: [id])
+  toId      String
+  to        Employee  @relation("RecognitionsWon", fields: [toId], references: [id])
+  comments  Comment[]
+  createdAt DateTime  @default(now())
 }
 
 model Course {
   id            String             @id @default(uuid())
   title         String
+  description   String?            @db.Text
   category      String
   duration      String
   level         String
+  instructor    String?            @default("Hotel Executive Academy")
   image         String?
-  resources     Resource[]
+  lessons       Lesson[]
   quizQuestions QuizQuestion[]
   certificates  Certificate[]
   enrollments   Enrollment[]
   departments   CourseDepartment[]
   createdAt     DateTime           @default(now())
   updatedAt     DateTime           @updatedAt
+}
+
+model Lesson {
+  id       String @id @default(uuid())
+  title    String
+  type     String
+  url      String
+  courseId String
+  course   Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  order    Int    @default(1)
 }
 
 model CourseDepartment {
@@ -144,15 +183,6 @@ model CourseDepartment {
   department   Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
 
   @@id([courseId, departmentId])
-}
-
-model Resource {
-  id       String @id @default(uuid())
-  title    String
-  type     String
-  url      String
-  courseId String
-  course   Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
 }
 
 model QuizQuestion {
@@ -187,14 +217,15 @@ model Certificate {
 }
 
 model Survey {
-  id            String           @id @default(uuid())
-  title         String
-  type          String
-  anonymous     Boolean          @default(false)
-  closesAt      DateTime
-  questions     SurveyQuestion[]
-  responses     SurveyResponse[]
-  createdAt     DateTime         @default(now())
+  id          String           @id @default(uuid())
+  title       String
+  description String?          @db.Text
+  type        String
+  anonymous   Boolean          @default(false)
+  closesAt    DateTime
+  questions   SurveyQuestion[]
+  responses   SurveyResponse[]
+  createdAt   DateTime         @default(now())
 }
 
 model SurveyQuestion {
@@ -206,27 +237,17 @@ model SurveyQuestion {
 }
 
 model SurveyResponse {
-  id         String   @id @default(uuid())
+  id         String    @id @default(uuid())
   answers    Json
   rating     Int?
-  comment    String?
+  comment    String?   @db.Text
   surveyId   String
-  survey     Survey   @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  survey     Survey    @relation(fields: [surveyId], references: [id], onDelete: Cascade)
   employeeId String?
   employee   Employee? @relation(fields: [employeeId], references: [id])
-  createdAt  DateTime @default(now())
+  createdAt  DateTime  @default(now())
 }
 
-model Notification {
-  id         String   @id @default(uuid())
-  type       String
-  title      String
-  body       String?
-  unread     Boolean  @default(true)
-  employeeId String
-  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  createdAt  DateTime @default(now())
-}
 
 model Activity {
   id         String   @id @default(uuid())
@@ -237,4 +258,112 @@ model Activity {
   createdAt  DateTime @default(now())
 }
 
+model Career {
+  id               String   @id @default(uuid())
+  currentTitle     String
+  targetTitle      String
+  requiredSkills   Json
+  performanceScore Int      @default(85)
+  reviewNotes      String?  @db.Text
+  employeeId       String
+  employee         Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}
 
+model Goal {
+  id          String     @id @default(uuid())
+  title       String
+  description String?    @db.Text
+  dueDate     DateTime
+  status      GoalStatus @default(IN_PROGRESS)
+  progress    Int        @default(0)
+  employeeId  String
+  employee    Employee   @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+}
+
+model Promotion {
+  id          String          @id @default(uuid())
+  fromTitle   String
+  toTitle     String
+  status      PromotionStatus @default(NOMINATED)
+  notes       String?         @db.Text
+  nominatorId String
+  nominator   Employee        @relation("PromotionsNominated", fields: [nominatorId], references: [id])
+  employeeId  String
+  employee    Employee        @relation("PromotionsTarget", fields: [employeeId], references: [id])
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+}
+
+model Attachment {
+  id         String    @id @default(uuid())
+  fileName   String
+  fileUrl    String
+  fileType   String
+  newsId     String?
+  news       News?     @relation(fields: [newsId], references: [id], onDelete: Cascade)
+  employeeId String?
+  employee   Employee? @relation(fields: [employeeId], references: [id])
+  createdAt  DateTime  @default(now())
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  action    String
+  resource  String
+  details   String?  @db.Text
+  ipAddress String?
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+}
+
+model Conversation {
+  id        String        @id @default(uuid())
+  title     String        @default("New Conversation")
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages  ChatMessage[]
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+}
+
+model ChatMessage {
+  id             String       @id @default(uuid())
+  role           String
+  content        String       @db.Text
+  agent          String?
+  intent         String?
+  confidence     Float?
+  responseTimeMs Int?
+  sources        Json?
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  createdAt      DateTime     @default(now())
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String   @default("Info")
+  title     String
+  body      String?  @db.Text
+  link      String?
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model FileUpload {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fileName  String
+  fileType  String
+  fileUrl   String
+  size      Int
+  createdAt DateTime @default(now())
+}

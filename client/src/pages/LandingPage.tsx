@@ -1,865 +1,1098 @@
-import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion, useMotionValue, useReducedMotion, useSpring, useTransform } from "framer-motion";
-import type { MotionValue } from "framer-motion";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowRight,
-  ArrowUpRight,
   Award,
   BarChart3,
   Bell,
-  CheckCircle2,
-  Ear,
+  Bot,
+  Briefcase,
+  Check,
+  ClipboardList,
+  Compass,
+  Database,
+  EyeOff,
+  Globe,
   GraduationCap,
-  MessageSquareText,
+  Home,
+  Key,
+  KeyRound,
+  Lock,
+  Mail,
+  MessageSquare,
+  Newspaper,
   Play,
   Quote,
+  ScrollText,
+  Search,
+  Server,
+  Settings,
+  Share2,
+  Shield,
   ShieldCheck,
-  Smile,
-  TrendingUp
+  Sparkles,
+  User,
+  Users,
+  UtensilsCrossed,
+  Wrench,
 } from "lucide-react";
-import { Link } from "react-router-dom";
 
-/**
- * STORY CONNECT — Employee Experience Platform for luxury hotels
- * -----------------------------------------------------------------------
- * Design direction: editorial luxury. Think a hand-bound hotel ledger
- * rebuilt as software — Didone display serif, warm ivory paper tones,
- * a single restrained gold, and a "ledger" motif (hairline rules, thin
- * dividers, serif numerals) standing in for the generic stat-card grid.
- *
- * Fonts (add to index.html <head>):
- * <link rel="preconnect" href="https://fonts.googleapis.com">
- * <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..700;1,6..96,400..700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
- * -----------------------------------------------------------------------
- */
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { SplitText } from "gsap/SplitText";
+import Lenis from "lenis";
 
-const display = "'Bodoni Moda', 'Playfair Display', ui-serif, Georgia, serif";
-const body = "'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif";
+gsap.registerPlugin(ScrollTrigger, SplitText);
 
-const ink = "#081120";
-const inkDeep = "#050b16";
-const gold = "#D4AF37";
-const goldSoft = "#E7C978";
-const paper = "#F9F7F2";
-const line = "#E7E2D8";
-const muted = "#6B6459";
+/* ─────────────────────────────────────────────────────────────────
+   FOUNDATION — visual identity unchanged
+───────────────────────────────────────────────────────────────── */
 
-const navItems = ["Platform", "Solutions", "Philosophy", "Case Studies"];
+/** Placeholder photography reused from the original build. Swap for
+ *  real property photography before launch. */
+const IMG_CONCIERGE =
+  "https://lh3.googleusercontent.com/aida-public/AB6AXuBALg24P_r0WQe35s4PqjdIl6Rfk7lSSbRd9oTTUUiqmiollh49P9OHi9tYGM6Xmkb3jbqJ6XwaDORhSBfhjk4ktlIRWuwWjPjGHlba8NJniBJXhi_3VBFYtivv1o67Q5s4n8aDtgJqsxhH4qOMTL2ndTpp-y70QUo8Vbus0XZ406UTmW8nRRuIzvrONq0AbBmscYfRtJUFoy2XQ_oT2PAiDADSJ5SEtj-_-QYDQhBMG1PC_3AWSlPlxmPADcGIUfRCTdwd1sTNOAbA";
 
-const hotelNames = ["Four Seasons", "The Ritz-Carlton", "Mandarin Oriental", "Raffles", "Sofitel", "Aman"];
+const GLOBAL_STYLES = `
+  @import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,350;0,9..144,450;1,9..144,400&family=Inter:wght@400;500;600;700&display=swap');
 
-const journeySteps = [
-  {
-    numeral: "I",
-    title: "Connect",
-    tagline: "One voice, every shift.",
-    copy: "Internal news, announcements, and notifications reach every department and every shift the moment they matter — no bulletin boards, no missed handoffs.",
-    icon: MessageSquareText
-  },
-  {
-    numeral: "II",
-    title: "Recognize",
-    tagline: "Excellence, made visible.",
-    copy: "Badges and rewards turn a guest compliment or a flawless recovery into a moment that's captured, celebrated, and remembered across the team.",
-    icon: Award
-  },
-  {
-    numeral: "III",
-    title: "Develop",
-    tagline: "Careers, given direction.",
-    copy: "Training, courses, and certificates on role-specific paths turn your best people into your longest-tenured people.",
-    icon: GraduationCap
-  },
-  {
-    numeral: "IV",
-    title: "Listen",
-    tagline: "Every voice, heard.",
-    copy: "Pulse surveys reach every employee on their own time, surfacing honest feedback without the fatigue of a once-a-year review.",
-    icon: Ear
-  },
-  {
-    numeral: "V",
-    title: "Improve",
-    tagline: "Insight, acted on.",
-    copy: "HR analytics and turnover prediction turn engagement, recognition, and survey data into decisions leadership can actually act on.",
-    icon: TrendingUp
+  :root{
+    --ivory:#FBF9F4;
+    --ink:#191C1D;
+    --charcoal:#14171A;
+    --gold:#C9A227;
+    --gold-deep:#755B00;
+    --hairline:#E4E1D8;
+    --stone:#5D5F5F;
+    --white:#FFFFFF;
+
+    --font-display: 'Fraunces', Georgia, serif;
+    --font-body: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   }
-];
 
-const heroStats = [
-  { value: "95%", label: "Satisfaction" },
-  { value: "50+", label: "Hotels" },
-  { value: "20K+", label: "Employees" },
-  { value: "98%", label: "Support" }
-];
+  .sc-root{ background:var(--ivory); color:var(--ink); font-family:var(--font-body); }
+  .sc-display{ font-family:var(--font-display); font-weight:400; letter-spacing:-0.01em; }
+  .sc-eyebrow{ font-family:var(--font-body); font-weight:600; letter-spacing:0.16em; text-transform:uppercase; font-size:12px; }
 
-// Subtle grain, used to keep flat gradients from feeling synthetic.
-const noiseUrl =
-  "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>";
+  .sc-word{ display:inline-block; will-change:transform,opacity; }
 
-const ledger = [
-  { value: "95%", label: "Satisfaction", sub: "Average across properties" },
-  { value: "50+", label: "Hotels", sub: "On five continents" },
-  { value: "20K+", label: "Employees", sub: "Connected daily" },
-  { value: "98%", label: "Support", sub: "Client satisfaction" }
-];
+  .sc-hero-video{ animation: sc-kenburns 22s ease-in-out infinite alternate; }
+  @media (prefers-reduced-motion: reduce){ .sc-hero-video{ animation:none; } }
+  @keyframes sc-kenburns{ 0%{ transform:scale(1.0); } 100%{ transform:scale(1.045); } }
 
-const testimonials = [
-  {
-    quote: "Recognition used to happen in passing. Now it happens on the record — and our people feel the difference.",
-    name: "Maria Lopez",
-    role: "HR Director, Four Seasons"
-  },
-  {
-    quote: "Our training completion rate nearly doubled within a quarter, without a single additional reminder email.",
-    name: "John Smith",
-    role: "General Manager, The Ritz-Carlton"
-  },
-  {
-    quote: "For the first time, we can show ownership exactly how culture connects to guest scores.",
-    name: "Sophie Dubois",
-    role: "HR Manager, Sofitel"
+  .sc-navbar{
+    transition: background-color .5s ease, backdrop-filter .5s ease, border-color .5s ease, padding .4s ease;
   }
-];
 
-function Mark() {
+  .sc-scrollx{ scrollbar-width:none; -ms-overflow-style:none; }
+  .sc-scrollx::-webkit-scrollbar{ display:none; }
+
+  .sc-bento-cell{ transition: transform .4s ease, box-shadow .4s ease, border-color .4s ease; }
+  .sc-bento-cell:hover{ transform: translateY(-4px); box-shadow: 0 20px 40px rgba(20,23,26,0.08); }
+
+  /* Consistent tactile transitions on every interactive element */
+  .sc-root a,
+  .sc-root button{
+    transition: background-color .35s ease, color .35s ease, border-color .35s ease,
+                transform .25s ease, box-shadow .35s ease, opacity .35s ease;
+  }
+  .sc-root button:active{ transform: scale(0.97); }
+
+  /* Visible keyboard focus everywhere, always */
+  .sc-root a:focus-visible,
+  .sc-root button:focus-visible,
+  .sc-root input:focus-visible{
+    outline: 2px solid var(--gold);
+    outline-offset: 3px;
+    border-radius: 2px;
+  }
+`;
+
+function useLenis() {
+  useEffect(() => {
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) return;
+
+    const lenis = new Lenis({
+      duration: 1.15,
+      easing: (t: number) => 1 - Math.pow(1 - t, 3),
+      smoothWheel: true,
+    });
+
+    lenis.on("scroll", ScrollTrigger.update);
+    const raf = (time: number) => lenis.raf(time * 1000);
+    gsap.ticker.add(raf);
+    gsap.ticker.lagSmoothing(0);
+
+    return () => {
+      gsap.ticker.remove(raf);
+      lenis.destroy();
+    };
+  }, []);
+}
+
+/** Shared scroll-reveal used by every section below Hero. */
+function useReveal(
+  ref: React.RefObject<HTMLElement | null>,
+  selector: string,
+  opts: { stagger?: number; start?: string } = {}
+) {
+  useEffect(() => {
+    const root = ref.current;
+    if (!root) return;
+    const targets = gsap.utils.toArray<HTMLElement>(selector, root);
+    if (!targets.length) return;
+
+    const ctx = gsap.context(() => {
+      const mm = gsap.matchMedia();
+      mm.add("(prefers-reduced-motion: no-preference)", () => {
+        gsap.fromTo(
+          targets,
+          { opacity: 0, y: 22 },
+          {
+            opacity: 1,
+            y: 0,
+            duration: 0.8,
+            stagger: opts.stagger ?? 0.1,
+            ease: "power2.out",
+            scrollTrigger: { trigger: root, start: opts.start ?? "top 78%" },
+          }
+        );
+      });
+      mm.add("(prefers-reduced-motion: reduce)", () => {
+        gsap.set(targets, { opacity: 1, y: 0 });
+      });
+    }, ref);
+
+    return () => ctx.revert();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ref, selector, opts.stagger, opts.start]);
+}
+
+/** Shared page-transition: every CTA that leaves this page routes
+ *  through here instead of calling navigate() directly, so leaving
+ *  the site feels like a deliberate reveal, not an abrupt jump. One
+ *  overlay, one Provider, so multiple buttons across different
+ *  sections share the same transition instead of each mounting its
+ *  own. */
+const TransitionContext = createContext<(path: string) => void>(() => {});
+function useGoTo() {
+  return useContext(TransitionContext);
+}
+
+function TransitionProvider({ children }: { children: React.ReactNode }) {
+  const navigate = useNavigate();
+  const overlayRef = useRef<HTMLDivElement>(null);
+  const inFlight = useRef(false);
+
+  const goTo = (path: string) => {
+    if (inFlight.current) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const el = overlayRef.current;
+    if (reduced || !el) {
+      navigate(path);
+      return;
+    }
+    inFlight.current = true;
+    gsap.set(el, { display: "flex" });
+    gsap.fromTo(
+      el,
+      { clipPath: "inset(100% 0% 0% 0%)" },
+      {
+        clipPath: "inset(0% 0% 0% 0%)",
+        duration: 0.55,
+        ease: "power3.inOut",
+        onComplete: () => navigate(path),
+      }
+    );
+  };
+
   return (
-    <span
-      className="grid size-8 place-items-center rounded-full border"
-      style={{ borderColor: `${gold}66`, color: gold }}
-    >
-      <span className="text-[15px] leading-none" style={{ fontFamily: display }}>
-        S
-      </span>
-    </span>
+    <TransitionContext.Provider value={goTo}>
+      {children}
+      <div
+        ref={overlayRef}
+        aria-hidden="true"
+        className="fixed inset-0 z-[100] items-center justify-center pointer-events-none"
+        style={{ backgroundColor: "var(--charcoal)", clipPath: "inset(100% 0% 0% 0%)", display: "none" }}
+      >
+        <span className="sc-display text-xl" style={{ color: "var(--gold)" }}>Story Connect</span>
+      </div>
+    </TransitionContext.Provider>
   );
 }
 
-function GoldRule({ width = 40 }: { width?: number }) {
-  return <span className="block h-px" style={{ width, background: `linear-gradient(90deg, ${gold}, transparent)` }} />;
-}
-
-/* ---------------------------------------------------------------------- */
-/* Navigation — floating glass pill, shrinks on scroll                     */
-/* ---------------------------------------------------------------------- */
-
-function Header() {
+function Navbar() {
+  const goTo = useGoTo();
   const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 24);
+    const onScroll = () => setScrolled(window.scrollY > 72);
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
+  const links = [
+    { label: "Platform", href: "#capabilities" },
+    { label: "AI", href: "#ai" },
+    { label: "Analytics", href: "#analytics" },
+    { label: "Security", href: "#security" },
+  ];
+
   return (
-    <div className="fixed inset-x-0 top-0 z-50 flex justify-center px-4 pt-4 sm:pt-6">
-      <motion.header
-        animate={{
-          width: scrolled ? "min(880px, 94vw)" : "min(1180px, 96vw)",
-          paddingTop: scrolled ? 10 : 16,
-          paddingBottom: scrolled ? 10 : 16
-        }}
-        transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-        className="flex items-center justify-between gap-6 rounded-full border px-6 backdrop-blur-3xl"
-        style={{
-          background: "rgba(6,13,26,0.76)",
-          borderColor: "rgba(255,255,255,0.14)",
-          boxShadow: "0 24px 70px -18px rgba(0,0,0,0.62), inset 0 1px 0 rgba(255,255,255,0.06)"
-        }}
-      >
-        <Link to="/" className="flex items-center gap-2.5">
-          <Mark />
-          <span className="text-[15px] tracking-[0.01em]" style={{ fontFamily: display, fontStyle: "italic", color: "#ffffff" }}>
-            Story Connect
-          </span>
-        </Link>
+    <nav
+      className="sc-navbar fixed top-0 left-0 right-0 z-50 flex justify-between items-center px-5 md:px-10 h-16"
+      style={{
+        backgroundColor: scrolled ? "rgba(251,249,244,0.75)" : "transparent",
+        backdropFilter: scrolled ? "blur(20px)" : "none",
+        WebkitBackdropFilter: scrolled ? "blur(20px)" : "none",
+        borderBottom: scrolled ? "1px solid var(--hairline)" : "1px solid transparent",
+      }}
+    >
+      <Link to="/" className="sc-display text-xl tracking-tight" style={{ color: scrolled ? "var(--gold-deep)" : "#FBF9F4" }}>
+        Story Connect
+      </Link>
 
-        <nav className="hidden items-center gap-8 lg:flex">
-          {navItems.map((item) => (
-            <a
-              key={item}
-              href={`#${item.toLowerCase().replace(" ", "-")}`}
-              className="text-[12.5px] font-medium tracking-[0.01em] transition"
-              style={{ fontFamily: body, color: "rgba(255,255,255,0.85)" }}
-              onMouseEnter={(event) => { (event.currentTarget as HTMLAnchorElement).style.color = "#ffffff"; }}
-              onMouseLeave={(event) => { (event.currentTarget as HTMLAnchorElement).style.color = "rgba(255,255,255,0.85)"; }}
-            >
-              {item}
-            </a>
-          ))}
-        </nav>
+      <div className="hidden md:flex items-center gap-10 text-sm font-medium">
+        {links.map(({ label, href }) => (
+          <a key={label} href={href} className="transition-colors" style={{ color: scrolled ? "var(--stone)" : "rgba(255,255,255,0.82)" }}>
+            {label}
+          </a>
+        ))}
+      </div>
 
-        <div className="flex items-center gap-5">
-          <Link
-            to="/login"
-            className="hidden text-[12.5px] font-medium transition sm:block"
-            style={{ fontFamily: body, color: "rgba(255,255,255,0.8)" }}
-            onMouseEnter={(event) => { (event.currentTarget as HTMLAnchorElement).style.color = "#ffffff"; }}
-            onMouseLeave={(event) => { (event.currentTarget as HTMLAnchorElement).style.color = "rgba(255,255,255,0.8)"; }}
-          >
-            Sign in
-          </Link>
-          <Link
-            to="/login"
-            className="rounded-full px-5 py-2.5 text-[12.5px] font-semibold transition hover:brightness-110"
-            style={{ fontFamily: body, background: gold, color: ink }}
-          >
-            Request Access
-          </Link>
-        </div>
-      </motion.header>
-    </div>
+      <div className="flex items-center gap-4">
+        <button
+          className="hidden sm:block text-sm font-medium transition-colors"
+          style={{ color: scrolled ? "var(--stone)" : "rgba(255,255,255,0.82)" }}
+          onClick={() => goTo("/login")}
+        >
+          Log In
+        </button>
+        <button
+          onClick={() => goTo("/login")}
+          className="px-6 py-2.5 rounded-full text-sm font-semibold transition-all hover:brightness-110"
+          style={{ backgroundColor: "var(--gold)", color: "var(--gold-deep)" }}
+        >
+          Request a Demo
+        </button>
+      </div>
+    </nav>
   );
 }
 
-/* ---------------------------------------------------------------------- */
-/* Hero — dark editorial, single interactive product preview               */
-/* ---------------------------------------------------------------------- */
+/* ─────────────────────────────────────────────────────────────────
+   1. HERO
+───────────────────────────────────────────────────────────────── */
+function Hero() {
+  const goTo = useGoTo();
+  const sectionRef = useRef<HTMLElement>(null);
+  const videoWrapRef = useRef<HTMLDivElement>(null);
+  const headlineRef = useRef<HTMLHeadingElement>(null);
+  const subRef = useRef<HTMLDivElement>(null);
+  const dashboardRef = useRef<HTMLDivElement>(null);
 
-function HeroPreview({ tiltX, tiltY }: { tiltX: MotionValue<number>; tiltY: MotionValue<number> }) {
-  const stats = [
-    { label: "Satisfaction", value: "92%", tone: goldSoft },
-    { label: "Training", value: "76%", tone: "#9db8dd" },
-    { label: "Recognitions", value: "128", tone: goldSoft }
-  ];
-  const prefersReducedMotion = useReducedMotion();
+  useEffect(() => {
+    const ctx = gsap.context(() => {
+      const mm = gsap.matchMedia();
+
+      mm.add("(prefers-reduced-motion: no-preference)", () => {
+        const tl = gsap.timeline({ defaults: { ease: "power2.out" } });
+
+        tl.fromTo(videoWrapRef.current, { opacity: 0, scale: 1.05 }, { opacity: 1, scale: 1, duration: 1.6 });
+
+        if (headlineRef.current) {
+          const split = new SplitText(headlineRef.current, { type: "words" });
+          tl.fromTo(
+            split.words,
+            { y: 24, opacity: 0 },
+            { y: 0, opacity: 1, duration: 0.9, stagger: 0.045, ease: "power3.out" },
+            0.5
+          );
+        }
+
+        tl.fromTo(subRef.current, { y: 16, opacity: 0 }, { y: 0, opacity: 1, duration: 0.8 }, 1.05);
+
+        gsap.set(dashboardRef.current, { opacity: 0, rotate: -8, scale: 0.94, y: 24 });
+        let played = false;
+        ScrollTrigger.create({
+          trigger: sectionRef.current,
+          start: "top top",
+          end: "bottom top",
+          onUpdate: (self) => {
+            if (!played && self.progress > 0.55) {
+              played = true;
+              gsap.to(dashboardRef.current, { opacity: 1, rotate: -4, scale: 1, y: 0, duration: 1.2, ease: "power2.out" });
+            }
+          },
+        });
+      });
+
+      mm.add("(prefers-reduced-motion: reduce)", () => {
+        gsap.set([videoWrapRef.current, headlineRef.current, subRef.current, dashboardRef.current], { opacity: 1 });
+      });
+    }, sectionRef);
+
+    return () => ctx.revert();
+  }, []);
 
   return (
-    <motion.div className="relative" style={prefersReducedMotion ? undefined : { rotateX: tiltX, rotateY: tiltY, transformPerspective: 1400 }}>
-      <div
-        className="overflow-hidden rounded-[22px] border shadow-[0_60px_140px_-40px_rgba(0,0,0,0.65)]"
-        style={{ borderColor: "rgba(255,255,255,0.08)", background: inkDeep }}
-      >
-        <div className="flex items-center gap-3 border-b px-5 py-3" style={{ borderColor: "rgba(255,255,255,0.06)" }}>
-          <div className="flex gap-1.5">
-            <span className="size-2 rounded-full bg-[#ff5f57]" />
-            <span className="size-2 rounded-full bg-[#febc2e]" />
-            <span className="size-2 rounded-full bg-[#28c840]" />
-          </div>
-          <div
-            className="mx-auto flex h-6 w-full max-w-xs items-center justify-center gap-1.5 rounded-md text-[10px]"
-            style={{ background: "rgba(255,255,255,0.05)", color: "rgba(255,255,255,0.35)" }}
-          >
-            <ShieldCheck className="size-2.5" /> app.storyconnect.io
-          </div>
-          <div className="w-9" />
-        </div>
+    <section ref={sectionRef} className="relative min-h-screen flex items-end overflow-hidden">
+      <div ref={videoWrapRef} className="absolute inset-0 z-0">
+        <video className="sc-hero-video w-full h-full object-cover" autoPlay muted loop playsInline poster="/images/hero-poster.jpg" aria-hidden="true">
+          <source src="/videos/hero-lobby.mp4" type="video/mp4" />
+        </video>
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              "linear-gradient(to bottom, rgba(20,23,26,0.32) 0%, rgba(20,23,26,0.02) 32%, rgba(20,23,26,0.05) 60%, rgba(20,23,26,0.55) 100%)",
+          }}
+        />
+      </div>
 
-        <div className="p-6 sm:p-8" style={{ background: paper }}>
-          <p className="text-[10px] font-medium uppercase tracking-[0.18em]" style={{ color: muted, fontFamily: body }}>
-            Good morning, Sarah
-          </p>
-          <h3 className="mt-1 text-[22px]" style={{ fontFamily: display, color: ink, fontStyle: "italic" }}>
-            Morning Briefing
-          </h3>
-
-          <div className="mt-6 grid grid-cols-3 gap-4">
-            {stats.map((stat) => (
-              <div key={stat.label} className="rounded-xl border bg-white p-4" style={{ borderColor: line }}>
-                <p className="text-[9px] font-semibold uppercase tracking-[0.1em]" style={{ color: muted, fontFamily: body }}>
-                  {stat.label}
-                </p>
-                <p className="mt-2 text-xl" style={{ fontFamily: display, color: ink }}>
-                  {stat.value}
-                </p>
-                <span className="mt-2 block h-1 w-full rounded-full" style={{ background: `${stat.tone}33` }}>
-                  <span className="block h-1 rounded-full" style={{ width: "70%", background: stat.tone }} />
-                </span>
-              </div>
-            ))}
+      <div className="container mx-auto px-5 md:px-10 relative z-10 pb-20 md:pb-28 pt-40">
+        <div className="max-w-2xl flex flex-col items-start gap-7">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border" style={{ borderColor: "rgba(255,255,255,0.3)", backgroundColor: "rgba(255,255,255,0.08)" }}>
+            <Sparkles className="w-3.5 h-3.5" style={{ color: "var(--gold)" }} />
+            <span className="sc-eyebrow" style={{ color: "#F3EFE4" }}>
+              AI Employee Experience Platform for Luxury Hospitality
+            </span>
           </div>
 
-          <div className="mt-5 rounded-xl border bg-white p-4" style={{ borderColor: line }}>
-            <p className="text-[9px] font-semibold uppercase tracking-[0.1em]" style={{ color: muted, fontFamily: body }}>
-              Recent recognition
+          <h1 ref={headlineRef} className="sc-display text-[34px] md:text-[54px] lg:text-[60px] leading-[1.12]" style={{ color: "#FFFFFF" }}>
+            Every exceptional guest experience begins behind the scenes.
+          </h1>
+
+          <div ref={subRef} className="flex flex-col items-start gap-8 w-full">
+            <p className="text-lg leading-relaxed max-w-md" style={{ color: "rgba(255,255,255,0.82)" }}>
+              Story Connect connects every employee — from the General Manager to the front desk —
+              in one intelligent workplace for communication, training, recognition, and AI.
             </p>
-            <div className="mt-3 flex items-center gap-3">
-              <span className="grid size-9 place-items-center rounded-full text-[11px] font-semibold" style={{ background: ink, color: "#ffffff" }}>
-                AA
-              </span>
-              <div>
-                <p className="text-[13px] font-semibold" style={{ color: ink, fontFamily: body }}>
-                  Ahmed Ala
-                </p>
-                <p className="text-[11.5px]" style={{ color: muted, fontFamily: body }}>
-                  Recognized for guest recovery excellence
-                </p>
-              </div>
+
+            <div className="flex flex-wrap items-center gap-8">
+              <button
+                onClick={() => goTo("/login")}
+                className="flex items-center gap-2 px-8 py-4 rounded-full text-sm font-semibold shadow-lg transition-all hover:brightness-110 group"
+                style={{ backgroundColor: "var(--gold)", color: "var(--gold-deep)" }}
+              >
+                Request a Demo
+                <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
+              </button>
+              <a href="#capabilities" className="flex items-center gap-2 text-sm font-semibold transition-colors" style={{ color: "#F3EFE4" }}>
+                <Play className="w-4 h-4" />
+                <span className="border-b border-transparent hover:border-current transition-colors">Watch Platform Tour</span>
+              </a>
             </div>
           </div>
         </div>
       </div>
 
-      {/* floating recognition toast — aria-hidden: decorative proof, not content */}
-      <motion.div
-        aria-hidden="true"
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.9, duration: 0.6 }}
-        whileHover={prefersReducedMotion ? undefined : { y: -3 }}
-        className="absolute -right-6 -top-6 hidden w-52 rounded-2xl border p-4 backdrop-blur-xl sm:block"
+      <div
+        ref={dashboardRef}
+        className="hidden lg:block absolute z-10 right-10 xl:right-20 bottom-16 w-[360px] rounded-2xl p-5"
         style={{
-          background: "rgba(8,17,32,0.85)",
-          borderColor: `${gold}40`,
-          boxShadow: "0 30px 60px -20px rgba(0,0,0,0.5)",
-          translateZ: 40
+          background: "rgba(255,255,255,0.82)",
+          backdropFilter: "blur(24px)",
+          WebkitBackdropFilter: "blur(24px)",
+          border: "1px solid rgba(255,255,255,0.4)",
+          boxShadow: "0 24px 60px rgba(20,23,26,0.28)",
         }}
       >
-        <div className="flex items-center gap-2">
-          <Award className="size-3.5" style={{ color: gold }} />
-          <p className="text-[10px] font-semibold uppercase tracking-[0.1em]" style={{ fontFamily: body, color: "rgba(255,255,255,0.7)" }}>
-            New recognition
-          </p>
+        <div className="flex items-center justify-between mb-4">
+          <span className="sc-eyebrow" style={{ color: "var(--gold-deep)" }}>Employee Experience</span>
+          <span className="w-2 h-2 rounded-full" style={{ backgroundColor: "#4C9A6A" }} aria-hidden="true" />
         </div>
-        <p className="mt-2 text-[13px]" style={{ fontFamily: body, color: "#ffffff" }}>
-          "Always going above and beyond." — Fatima Z.
-        </p>
-      </motion.div>
-
-      {/* floating training ring */}
-      <motion.div
-        aria-hidden="true"
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 1.15, duration: 0.6 }}
-        whileHover={prefersReducedMotion ? undefined : { y: -3 }}
-        className="absolute -bottom-8 -left-6 hidden items-center gap-3 rounded-2xl border p-4 backdrop-blur-xl sm:flex"
-        style={{
-          background: "rgba(8,17,32,0.85)",
-          borderColor: `${gold}40`,
-          boxShadow: "0 30px 60px -20px rgba(0,0,0,0.5)",
-          translateZ: 40
-        }}
-      >
-        <svg viewBox="0 0 36 36" className="size-10 -rotate-90">
-          <circle cx="18" cy="18" r="15.5" fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="3" />
-          <motion.circle
-            cx="18"
-            cy="18"
-            r="15.5"
-            fill="none"
-            stroke={gold}
-            strokeWidth="3"
-            strokeDasharray={2 * Math.PI * 15.5}
-            initial={{ strokeDashoffset: 2 * Math.PI * 15.5 }}
-            animate={{ strokeDashoffset: 2 * Math.PI * 15.5 * (1 - 0.76) }}
-            transition={{ duration: prefersReducedMotion ? 0 : 1.2, delay: 1.3, ease: "easeOut" }}
-            strokeLinecap="round"
-          />
-        </svg>
-        <div>
-          <p className="text-[13px] font-semibold" style={{ fontFamily: body, color: "#ffffff" }}>
-            76% complete
-          </p>
-          <p className="text-[11px]" style={{ fontFamily: body, color: "rgba(255,255,255,0.55)" }}>
-            Guest Experience path
-          </p>
+        <div className="flex items-end gap-1.5 h-20 mb-4">
+          {[38, 62, 48, 82, 58, 71, 90].map((h, i) => (
+            <div key={i} className="flex-1 rounded-t-sm" style={{ height: `${h}%`, backgroundColor: `rgba(117,91,0,${0.25 + i * 0.09})` }} />
+          ))}
         </div>
-      </motion.div>
-
-      {/* floating satisfaction widget */}
-      <motion.div
-        aria-hidden="true"
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 1.4, duration: 0.6 }}
-        whileHover={prefersReducedMotion ? undefined : { y: -3 }}
-        className="absolute -right-5 bottom-16 hidden w-40 items-center gap-2.5 rounded-2xl border p-3.5 backdrop-blur-xl lg:flex"
-        style={{
-          background: "rgba(8,17,32,0.85)",
-          borderColor: `${gold}40`,
-          boxShadow: "0 30px 60px -20px rgba(0,0,0,0.5)",
-          translateZ: 60
-        }}
-      >
-        <span className="grid size-8 shrink-0 place-items-center rounded-full" style={{ background: `${goldSoft}22` }}>
-          <Smile className="size-4" style={{ color: goldSoft }} />
-        </span>
-        <div>
-          <p className="text-[13px] font-semibold" style={{ fontFamily: body, color: "#ffffff" }}>
-            92% happy
-          </p>
-          <p className="text-[10.5px]" style={{ fontFamily: body, color: "rgba(255,255,255,0.55)" }}>
-            Team sentiment
-          </p>
+        <div className="flex items-center justify-between text-xs" style={{ color: "var(--stone)" }}>
+          <span>Engagement today</span>
+          <span className="font-semibold" style={{ color: "var(--ink)" }}>94%</span>
         </div>
-      </motion.div>
-
-      {/* mobile fallback — the proof shouldn't vanish, just simplify */}
-      <div className="mt-4 flex items-center justify-center gap-4 sm:hidden" aria-hidden="true">
-        {[
-          { icon: Award, label: "New recognition" },
-          { icon: Smile, label: "92% happy" }
-        ].map(({ icon: Icon, label }) => (
-          <span
-            key={label}
-            className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-medium"
-            style={{ borderColor: `${gold}30`, background: "rgba(255,255,255,0.04)", fontFamily: body, color: "rgba(255,255,255,0.75)" }}
-          >
-            <Icon className="size-3" style={{ color: goldSoft }} /> {label}
-          </span>
-        ))}
       </div>
-    </motion.div>
+    </section>
   );
 }
 
-function Hero() {
-  const prefersReducedMotion = useReducedMotion();
-  const containerRef = useRef<HTMLDivElement>(null);
+/* ─────────────────────────────────────────────────────────────────
+   2. THE PROBLEM
+───────────────────────────────────────────────────────────────── */
+function Problem() {
+  const ref = useRef<HTMLElement>(null);
+  useReveal(ref, ".reveal");
 
-  // Mouse-tracked parallax for the dashboard preview. Springs smooth the
-  // motion so it reads as weight, not jitter; disabled entirely under
-  // prefers-reduced-motion.
-  const rawTiltX = useMotionValue(0);
-  const rawTiltY = useMotionValue(0);
-  const tiltX = useSpring(rawTiltX, { stiffness: 120, damping: 16 });
-  const tiltY = useSpring(rawTiltY, { stiffness: 120, damping: 16 });
-
-  const handleMouseMove = (event: React.MouseEvent<HTMLDivElement>) => {
-    if (prefersReducedMotion || !containerRef.current) return;
-    const rect = containerRef.current.getBoundingClientRect();
-    const px = (event.clientX - rect.left) / rect.width - 0.5;
-    const py = (event.clientY - rect.top) / rect.height - 0.5;
-    rawTiltY.set(px * 6);
-    rawTiltX.set(py * -6);
-  };
-
-  const handleMouseLeave = () => {
-    rawTiltX.set(0);
-    rawTiltY.set(0);
-  };
+  const points = [
+    "Communication stays siloed inside individual departments.",
+    "HR operations still run on paper and spreadsheets.",
+    "Training standards vary from property to property.",
+    "Turnover rises when new hires feel disconnected.",
+    "Recognition happens rarely, if it happens at all.",
+    "Leadership has no real-time visibility into operations.",
+  ];
 
   return (
-    <section className="relative overflow-hidden pb-28 pt-40 sm:pt-48" style={{ background: ink }}>
-      {/* fine grain — keeps the flat gradients from reading as synthetic */}
-      <div
-        className="pointer-events-none absolute inset-0 opacity-[0.05] mix-blend-overlay"
-        style={{ backgroundImage: `url("${noiseUrl}")` }}
-      />
-      <div
-        className="pointer-events-none absolute inset-0 opacity-[0.4]"
-        style={{
-          backgroundImage: "radial-gradient(rgba(255,255,255,.09) 1px, transparent 1px)",
-          backgroundSize: "26px 26px",
-          maskImage: "radial-gradient(ellipse 65% 50% at 50% 15%, black 35%, transparent 85%)",
-          WebkitMaskImage: "radial-gradient(ellipse 65% 50% at 50% 15%, black 35%, transparent 85%)"
-        }}
-      />
-      <div
-        className="pointer-events-none absolute -top-32 left-1/2 h-[520px] w-[880px] -translate-x-1/2 rounded-full blur-3xl"
-        style={{ background: `radial-gradient(closest-side, ${gold}22, transparent)` }}
-      />
-
-      <div className="relative mx-auto max-w-4xl px-5 text-center sm:px-6">
-        <motion.div
-          initial={{ opacity: 0, y: prefersReducedMotion ? 0 : 14 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: prefersReducedMotion ? 0 : 0.7 }}
-        >
-          <div className="mx-auto mb-8 flex items-center justify-center gap-3 text-[10.5px] font-semibold uppercase tracking-[0.28em]" style={{ color: goldSoft, fontFamily: body }}>
-            <GoldRule width={28} />
-            For the world's finest hotels
-            <span className="block h-px w-7 scale-x-[-1]" style={{ background: `linear-gradient(90deg, ${gold}, transparent)` }} />
+    <section ref={ref} id="problem" className="py-28 md:py-32" style={{ backgroundColor: "var(--white)" }}>
+      <div className="container mx-auto px-5 md:px-10">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-14 items-center">
+          <div className="lg:col-span-5 relative overflow-hidden reveal" style={{ aspectRatio: "4 / 5" }}>
+            <img src={IMG_CONCIERGE} alt="Hotel staff coordinating in a lobby" loading="lazy" decoding="async" className="w-full h-full object-cover" />
           </div>
 
-          <h1
-            className="mx-auto max-w-3xl text-[2.6rem] leading-[1.12] sm:text-[3.6rem] lg:text-[4.4rem]"
-            style={{ fontFamily: display, color: "#ffffff" }}
-          >
-            Where every detail
-            <br />
-            <span style={{ fontStyle: "italic", color: goldSoft }}>is remembered.</span>
-          </h1>
+          <div className="lg:col-span-7">
+            <span className="reveal sc-eyebrow" style={{ color: "var(--gold-deep)" }}>The Problem</span>
+            <h2 className="reveal sc-display text-[30px] md:text-[42px] mt-4 mb-10 leading-[1.15] max-w-lg" style={{ color: "var(--ink)" }}>
+              Exceptional service is hard to scale.
+            </h2>
 
-          <p className="mx-auto mt-8 max-w-md text-[15px] leading-7" style={{ fontFamily: body, color: "rgba(255,255,255,0.6)" }}>
-            Story Connect unites your hotel's people — communication, recognition, training, and insight — inside one considered platform.
-          </p>
-
-          <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
-            <motion.div whileHover={prefersReducedMotion ? undefined : { y: -2 }} whileTap={{ scale: 0.98 }}>
-              <Link
-                to="/login"
-                className="group inline-flex items-center gap-2.5 rounded-full px-7 py-3.5 text-[13px] font-semibold transition-shadow"
-                style={{
-                  fontFamily: body,
-                  background: gold,
-                  color: ink,
-                  boxShadow: "0 0 0 0 rgba(212,175,55,0)"
-                }}
-                onMouseEnter={(event) => {
-                  (event.currentTarget as HTMLAnchorElement).style.boxShadow = `0 12px 32px -6px ${gold}66`;
-                }}
-                onMouseLeave={(event) => {
-                  (event.currentTarget as HTMLAnchorElement).style.boxShadow = "0 0 0 0 rgba(212,175,55,0)";
-                }}
-              >
-                Request Access
-                <ArrowRight className="size-3.5 transition-transform duration-300 group-hover:translate-x-1" />
-              </Link>
-            </motion.div>
-            <motion.a
-              whileHover={prefersReducedMotion ? undefined : { y: -2 }}
-              whileTap={{ scale: 0.98 }}
-              href="#platform"
-              className="group inline-flex items-center gap-2 rounded-full border px-6 py-3.5 text-[13px] font-semibold transition"
-              style={{ fontFamily: body, borderColor: "rgba(255,255,255,0.16)", color: "#ffffff" }}
-              onMouseEnter={(event) => { (event.currentTarget as HTMLAnchorElement).style.background = "rgba(255,255,255,0.05)"; }}
-              onMouseLeave={(event) => { (event.currentTarget as HTMLAnchorElement).style.background = "transparent"; }}
-            >
-              <Play className="size-3.5 transition-transform duration-300 group-hover:scale-110" style={{ fill: goldSoft, color: goldSoft }} />
-              View the Platform
-            </motion.a>
+            <ul className="flex flex-col">
+              {points.map((p, i) => (
+                <li
+                  key={p}
+                  className="reveal flex items-start gap-5 py-5"
+                  style={{ borderTop: i === 0 ? "1px solid var(--hairline)" : undefined, borderBottom: "1px solid var(--hairline)" }}
+                >
+                  <span className="sc-display text-sm mt-1" style={{ color: "var(--gold-deep)" }}>
+                    {String(i + 1).padStart(2, "0")}
+                  </span>
+                  <p className="text-base leading-relaxed" style={{ color: "var(--stone)" }}>{p}</p>
+                </li>
+              ))}
+            </ul>
           </div>
-        </motion.div>
+        </div>
       </div>
+    </section>
+  );
+}
 
-      <div className="relative mx-auto mt-10 max-w-2xl px-5 text-center sm:px-6">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.24em]" style={{ fontFamily: body, color: "rgba(255,255,255,0.35)" }}>
-          Trusted by legendary properties
+/* ─────────────────────────────────────────────────────────────────
+   3. THE SOLUTION
+   Short and text-led — deliberately the opposite composition of the
+   bento grid that follows it.
+───────────────────────────────────────────────────────────────── */
+function Solution() {
+  const ref = useRef<HTMLElement>(null);
+  useReveal(ref, ".reveal", { stagger: 0.08 });
+
+  const pillars = [
+    "Internal Communication", "Training", "Recognition", "AI Assistant",
+    "Career Development", "Employee Experience", "Analytics", "Department Collaboration",
+  ];
+
+  return (
+    <section ref={ref} id="solution" className="py-28 md:py-32" style={{ backgroundColor: "var(--ivory)" }}>
+      <div className="container mx-auto px-5 md:px-10 text-center">
+        <span className="reveal sc-eyebrow" style={{ color: "var(--gold-deep)" }}>The Solution</span>
+        <h2 className="reveal sc-display text-[30px] md:text-[44px] mt-4 mb-8 leading-[1.2] max-w-2xl mx-auto" style={{ color: "var(--ink)" }}>
+          One intelligent platform for the entire hotel.
+        </h2>
+        <p className="reveal text-lg leading-relaxed max-w-xl mx-auto mb-12" style={{ color: "var(--stone)" }}>
+          Story Connect brings communication, training, recognition, career development, and AI
+          assistance into a single workspace — connecting the General Manager's office to the
+          front desk, housekeeping, and every department in between.
         </p>
-        <div className="mt-5 flex flex-wrap items-center justify-center gap-x-8 gap-y-3">
-          {hotelNames.map((name, index) => (
-            <span key={name} className="flex items-center gap-8">
-              <span
-                className="text-[13px] italic transition"
-                style={{ fontFamily: display, color: "rgba(255,255,255,0.45)" }}
-                onMouseEnter={(event) => { (event.currentTarget as HTMLSpanElement).style.color = "rgba(255,255,255,0.8)"; }}
-                onMouseLeave={(event) => { (event.currentTarget as HTMLSpanElement).style.color = "rgba(255,255,255,0.45)"; }}
-              >
-                {name}
-              </span>
-              {index < hotelNames.length - 1 && <span className="h-3 w-px bg-white/10" />}
+        <div className="reveal flex flex-wrap justify-center gap-3 max-w-2xl mx-auto">
+          {pillars.map((p) => (
+            <span key={p} className="px-4 py-2 rounded-full text-xs" style={{ border: "1px solid var(--hairline)", color: "var(--stone)" }}>
+              {p}
             </span>
           ))}
         </div>
       </div>
-
-      {/* compact stat strip — credibility before the product preview */}
-      <div className="relative mx-auto mt-14 grid max-w-lg grid-cols-4 gap-x-2 gap-y-4 px-5 sm:px-6">
-        {heroStats.map((stat, index) => (
-          <div key={stat.label} className={`text-center ${index !== 0 ? "border-l" : ""}`} style={{ borderColor: "rgba(255,255,255,0.1)" }}>
-            <p className="text-[1.15rem] sm:text-[1.4rem]" style={{ fontFamily: display, color: "#ffffff" }}>
-              {stat.value}
-            </p>
-            <p className="mt-0.5 text-[9.5px] font-medium uppercase tracking-[0.08em]" style={{ fontFamily: body, color: "rgba(255,255,255,0.4)" }}>
-              {stat.label}
-            </p>
-          </div>
-        ))}
-      </div>
-
-      <motion.div
-        ref={containerRef}
-        onMouseMove={handleMouseMove}
-        onMouseLeave={handleMouseLeave}
-        initial={{ opacity: 0, y: prefersReducedMotion ? 0 : 30 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.8, delay: 0.2 }}
-        className="relative mx-auto mt-14 max-w-3xl px-5 sm:px-6"
-      >
-        <HeroPreview tiltX={tiltX} tiltY={tiltY} />
-      </motion.div>
     </section>
   );
 }
 
-/* ---------------------------------------------------------------------- */
-/* The Employee Journey — five alternating editorial rows, roman numerals  */
-/* ---------------------------------------------------------------------- */
+/* ─────────────────────────────────────────────────────────────────
+   4. PLATFORM CAPABILITIES — the one deliberate bento grid
+───────────────────────────────────────────────────────────────── */
+function Capabilities() {
+  const ref = useRef<HTMLElement>(null);
+  useReveal(ref, ".reveal-cell", { stagger: 0.06 });
 
-function JourneyStepRow({ step, index }: { step: (typeof journeySteps)[number]; index: number }) {
-  const Icon = step.icon;
-  const reversed = index % 2 === 1;
+  const cells = [
+    { Icon: Bot, name: "AI Assistant", desc: "A personal concierge for every employee, available around the clock.", span: "lg:col-span-6", dark: true },
+    { Icon: Users, name: "Employee Directory", desc: "Every team member, every property, searchable in seconds.", span: "lg:col-span-3" },
+    { Icon: Award, name: "Recognition", desc: "Make excellence visible across the organization.", span: "lg:col-span-3" },
+    { Icon: GraduationCap, name: "Training Platform", desc: "Consistent standards, delivered the same way, every time.", span: "lg:col-span-4" },
+    { Icon: Briefcase, name: "Career Development", desc: "Clear paths for growth, tracked and supported.", span: "lg:col-span-4" },
+    { Icon: Newspaper, name: "Internal News", desc: "Announcements that actually reach the floor.", span: "lg:col-span-4" },
+    { Icon: ClipboardList, name: "Surveys", desc: "Know how your team feels, in real time.", span: "lg:col-span-3" },
+    { Icon: BarChart3, name: "Analytics", desc: "Engagement and performance, at a glance, across every department.", span: "lg:col-span-6" },
+    { Icon: Bell, name: "Notifications", desc: "The right update, to the right person, at the right time.", span: "lg:col-span-3" },
+    { Icon: Settings, name: "Admin Dashboard", desc: "Full platform control — users, permissions, and system health — in one place.", span: "lg:col-span-12", wide: true },
+  ];
 
   return (
-    <div className="grid items-center gap-10 py-20 lg:grid-cols-2 lg:gap-20">
-      <div className={reversed ? "lg:order-2" : "lg:order-1"}>
-        <div className="flex items-center gap-4">
-          <span className="text-[15px]" style={{ fontFamily: display, fontStyle: "italic", color: gold }}>
-            {step.numeral}
-          </span>
-          <GoldRule width={28} />
-          <span className="text-[10.5px] font-semibold uppercase tracking-[0.2em]" style={{ color: muted, fontFamily: body }}>
-            Step
-          </span>
+    <section ref={ref} id="capabilities" className="py-28 md:py-32" style={{ backgroundColor: "var(--white)" }}>
+      <div className="container mx-auto px-5 md:px-10">
+        <div className="max-w-xl mb-16">
+          <span className="reveal-cell sc-eyebrow" style={{ color: "var(--gold-deep)" }}>Platform Capabilities</span>
+          <h2 className="reveal-cell sc-display text-[30px] md:text-[42px] mt-4 leading-[1.15]" style={{ color: "var(--ink)" }}>
+            Every module, one intelligent workspace.
+          </h2>
         </div>
-        <h3 className="mt-5 text-[2rem] leading-tight sm:text-[2.4rem]" style={{ fontFamily: display, color: ink }}>
-          {step.title}
-          <br />
-          <span style={{ fontStyle: "italic", color: "#9B7C1F" }}>{step.tagline}</span>
-        </h3>
-        <p className="mt-6 max-w-md text-[14.5px] leading-7" style={{ color: muted, fontFamily: body }}>
-          {step.copy}
-        </p>
-        <a href="#platform" className="mt-7 inline-flex items-center gap-2 text-[12.5px] font-semibold" style={{ color: ink, fontFamily: body }}>
-          Explore {step.title.toLowerCase()} <ArrowUpRight className="size-3.5" />
-        </a>
-      </div>
 
-      <div className={`relative ${reversed ? "lg:order-1" : "lg:order-2"}`}>
-        <div
-          className="flex aspect-[4/3] items-center justify-center rounded-[20px] border"
-          style={{ background: ink, borderColor: line }}
-        >
-          <Icon className="size-14" style={{ color: goldSoft }} strokeWidth={1.25} />
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {cells.map(({ Icon, name, desc, span, dark, wide }) => (
+            <div
+              key={name}
+              className={`reveal-cell sc-bento-cell col-span-1 rounded-2xl p-8 ${span} ${wide ? "flex items-center justify-between gap-8 flex-wrap" : "flex flex-col"}`}
+              style={{
+                backgroundColor: dark ? "var(--charcoal)" : "var(--ivory)",
+                border: dark ? "1px solid rgba(201,162,39,0.25)" : "1px solid var(--hairline)",
+              }}
+            >
+              <div className={wide ? "flex items-center gap-5" : ""}>
+                <Icon className={`w-6 h-6 ${wide ? "" : "mb-6"}`} style={{ color: dark ? "var(--gold)" : "var(--gold-deep)" }} />
+                {wide && (
+                  <h4 className="text-lg font-semibold" style={{ color: "var(--ink)" }}>{name}</h4>
+                )}
+              </div>
+              {!wide && (
+                <h4 className="text-lg font-semibold mb-2" style={{ color: dark ? "#F3EFE4" : "var(--ink)" }}>{name}</h4>
+              )}
+              <p
+                className={`text-sm leading-relaxed ${wide ? "flex-1 min-w-[200px]" : ""}`}
+                style={{ color: dark ? "rgba(243,239,228,0.7)" : "var(--stone)" }}
+              >
+                {desc}
+              </p>
+            </div>
+          ))}
         </div>
+      </div>
+    </section>
+  );
+}
+
+/* ─────────────────────────────────────────────────────────────────
+   5. AI SECTION
+───────────────────────────────────────────────────────────────── */
+function AISection() {
+  const ref = useRef<HTMLElement>(null);
+  useReveal(ref, ".reveal", { stagger: 0.06 });
+
+  const steps = [
+    { Icon: MessageSquare, label: "Employee asks a question" },
+    { Icon: Search, label: "Intent detection" },
+    { Icon: Bot, label: "AI agent" },
+    { Icon: Database, label: "Knowledge base" },
+    { Icon: Sparkles, label: "Mistral AI" },
+    { Icon: Check, label: "Personalized answer" },
+  ];
+
+  const useCases = [
+    "Hotel Policies", "HR Policies", "Training Recommendations", "Career Advisor",
+    "Recognition Generator", "Survey Analytics", "Internal Announcements",
+  ];
+
+  const architecture = ["RAG", "Multi-Agent AI", "Mistral", "Local AI", "Privacy First"];
+
+  return (
+    <section ref={ref} id="ai" className="py-32 md:py-40" style={{ backgroundColor: "var(--charcoal)" }}>
+      <div className="container mx-auto px-5 md:px-10">
+        <div className="max-w-xl mb-20">
+          <span className="reveal sc-eyebrow" style={{ color: "var(--gold)" }}>Enterprise AI</span>
+          <h2 className="reveal sc-display text-[30px] md:text-[42px] mt-4 leading-[1.15]" style={{ color: "#F3EFE4" }}>
+            Artificial intelligence, built for hospitality.
+          </h2>
+        </div>
+
+        <div className="sc-scrollx flex items-center gap-0 mb-16 overflow-x-auto pb-2">
+          {steps.map(({ Icon, label }, i) => (
+            <div key={label} className="flex items-center shrink-0">
+              <div className="reveal flex flex-col items-center text-center w-[140px]">
+                <div className="w-12 h-12 rounded-full flex items-center justify-center mb-3" style={{ border: "1px solid rgba(201,162,39,0.4)" }}>
+                  <Icon className="w-5 h-5" style={{ color: "var(--gold)" }} />
+                </div>
+                <p className="text-xs leading-snug" style={{ color: "rgba(243,239,228,0.8)" }}>{label}</p>
+              </div>
+              {i < steps.length - 1 && <div className="w-8 h-px shrink-0" style={{ backgroundColor: "rgba(201,162,39,0.3)" }} />}
+            </div>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-10 max-w-4xl">
+          <div className="reveal">
+            <p className="sc-eyebrow mb-4" style={{ color: "rgba(243,239,228,0.5)" }}>Every day, for every role</p>
+            <div className="flex flex-wrap gap-3">
+              {useCases.map((u) => (
+                <span key={u} className="px-4 py-2 rounded-full text-xs" style={{ border: "1px solid rgba(243,239,228,0.2)", color: "rgba(243,239,228,0.75)" }}>
+                  {u}
+                </span>
+              ))}
+            </div>
+          </div>
+
+          <div className="reveal">
+            <p className="sc-eyebrow mb-4" style={{ color: "rgba(243,239,228,0.5)" }}>A private, hospitality-grade architecture</p>
+            <div className="flex flex-wrap gap-3">
+              {architecture.map((a) => (
+                <span key={a} className="px-4 py-2 rounded-full text-xs font-medium" style={{ border: "1px solid rgba(201,162,39,0.4)", color: "var(--gold)" }}>
+                  {a}
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* ─────────────────────────────────────────────────────────────────
+   6. DEPARTMENT COLLABORATION
+───────────────────────────────────────────────────────────────── */
+function DepartmentCollaboration() {
+  const ref = useRef<HTMLElement>(null);
+  useReveal(ref, ".reveal", { stagger: 0.07 });
+
+  const chain = [
+    { Icon: Shield, label: "General Manager" },
+    { Icon: Users, label: "HR" },
+    { Icon: Home, label: "Housekeeping" },
+    { Icon: UtensilsCrossed, label: "Restaurant" },
+    { Icon: Key, label: "Front Desk" },
+    { Icon: Wrench, label: "Maintenance" },
+    { Icon: Compass, label: "Concierge" },
+    { Icon: User, label: "Employees" },
+  ];
+
+  return (
+    <section ref={ref} id="departments" className="py-28 md:py-32" style={{ backgroundColor: "var(--ivory)" }}>
+      <div className="container mx-auto px-5 md:px-10">
+        <div className="max-w-xl mb-16 mx-auto text-center">
+          <span className="reveal sc-eyebrow" style={{ color: "var(--gold-deep)" }}>Department Collaboration</span>
+          <h2 className="reveal sc-display text-[30px] md:text-[42px] mt-4 leading-[1.15]" style={{ color: "var(--ink)" }}>
+            Every department, one connected hotel.
+          </h2>
+        </div>
+
+        <div className="relative max-w-md mx-auto">
+          <div className="absolute left-[21px] top-2 bottom-2 w-px" style={{ backgroundColor: "var(--hairline)" }} aria-hidden="true" />
+          <div className="flex flex-col gap-2">
+            {chain.map(({ Icon, label }) => (
+              <div key={label} className="reveal flex items-center gap-5 py-3 relative z-10">
+                <div
+                  className="w-11 h-11 rounded-full flex items-center justify-center shrink-0"
+                  style={{ backgroundColor: "var(--white)", border: "1px solid var(--hairline)" }}
+                >
+                  <Icon className="w-4.5 h-4.5" style={{ color: "var(--gold-deep)" }} />
+                </div>
+                <span className="text-sm font-medium" style={{ color: "var(--ink)" }}>{label}</span>
+              </div>
+            ))}
+          </div>
+
+          <div className="reveal flex items-center gap-5 py-3 mt-4 relative z-10">
+            <div className="w-11 h-11 rounded-full flex items-center justify-center shrink-0" style={{ backgroundColor: "var(--gold-deep)" }}>
+              <Sparkles className="w-4.5 h-4.5" style={{ color: "#FFFFFF" }} />
+            </div>
+            <span className="sc-display text-lg" style={{ color: "var(--gold-deep)" }}>
+              Everything connected through Story Connect.
+            </span>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* ─────────────────────────────────────────────────────────────────
+   7. ROLE-BASED EXPERIENCE — four comparison cards
+───────────────────────────────────────────────────────────────── */
+function RoleBased() {
+  const ref = useRef<HTMLElement>(null);
+  useReveal(ref, ".reveal", { stagger: 0.08 });
+
+  const roles = [
+    { Icon: Shield, role: "Administrator", tools: ["Platform administration", "Security", "Analytics", "System health"] },
+    { Icon: Settings, role: "HR Manager", tools: ["Employee management", "Training", "Surveys", "Recognition"] },
+    { Icon: Briefcase, role: "Department Manager", tools: ["Team performance", "Approvals", "Coaching", "Team training"] },
+    { Icon: User, role: "Employee", tools: ["Personal dashboard", "Courses", "Career", "Recognition", "AI Assistant"] },
+  ];
+
+  return (
+    <section ref={ref} id="roles" className="py-28 md:py-32" style={{ backgroundColor: "var(--white)" }}>
+      <div className="container mx-auto px-5 md:px-10">
+        <div className="max-w-xl mb-16">
+          <span className="reveal sc-eyebrow" style={{ color: "var(--gold-deep)" }}>Role-Based Experience</span>
+          <h2 className="reveal sc-display text-[30px] md:text-[42px] mt-4 leading-[1.15]" style={{ color: "var(--ink)" }}>
+            A different platform for every role.
+          </h2>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          {roles.map(({ Icon, role, tools }) => (
+            <div
+              key={role}
+              className="reveal rounded-2xl p-7 flex flex-col gap-6"
+              style={{ background: "var(--ivory)", border: "1px solid var(--hairline)", boxShadow: "0 16px 40px rgba(20,23,26,0.05)" }}
+            >
+              <div className="w-11 h-11 rounded-full flex items-center justify-center" style={{ backgroundColor: "rgba(117,91,0,0.1)" }}>
+                <Icon className="w-5 h-5" style={{ color: "var(--gold-deep)" }} />
+              </div>
+              <h4 className="text-base font-semibold" style={{ color: "var(--ink)" }}>{role}</h4>
+              <div className="flex flex-col gap-3">
+                {tools.map((t) => (
+                  <div key={t} className="flex items-center gap-2 text-sm" style={{ color: "var(--stone)" }}>
+                    <Check className="w-3.5 h-3.5 shrink-0" style={{ color: "var(--gold-deep)" }} />
+                    {t}
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* ─────────────────────────────────────────────────────────────────
+   8. ANALYTICS — real mini-charts, not just numbers
+───────────────────────────────────────────────────────────────── */
+function MiniRing({ value }: { value: number }) {
+  return (
+    <div className="relative w-16 h-16 rounded-full" style={{ background: `conic-gradient(var(--gold) ${value * 3.6}deg, rgba(255,255,255,0.12) 0deg)` }}>
+      <div className="absolute inset-[5px] rounded-full flex items-center justify-center" style={{ backgroundColor: "var(--ink)" }}>
+        <span className="text-xs font-semibold" style={{ color: "#FFFFFF" }}>{value}%</span>
       </div>
     </div>
   );
 }
 
-function Journey() {
+function MiniBars({ values }: { values: number[] }) {
   return (
-    <section id="platform" className="px-5 py-24 sm:px-6 lg:px-8" style={{ background: paper }}>
-      <div className="mx-auto max-w-5xl">
-        <div className="max-w-xl">
-          <p className="text-[10.5px] font-semibold uppercase tracking-[0.22em]" style={{ color: "#9B7C1F", fontFamily: body }}>
-            The employee journey
-          </p>
-          <h2 className="mt-4 text-[2.2rem] leading-tight sm:text-[2.7rem]" style={{ fontFamily: display, color: ink }}>
-            Five moments. <span style={{ fontStyle: "italic" }}>One workspace.</span>
-          </h2>
-          <p className="mt-4 text-[14.5px] leading-7" style={{ color: muted, fontFamily: body }}>
-            Not a feature list — the path every employee actually walks, from their first shift notification to the insight that shapes their next role.
-          </p>
-        </div>
-        <div className="mt-4 divide-y" style={{ borderColor: line }}>
-          {journeySteps.map((step, index) => (
-            <div key={step.title} style={{ borderColor: line }} className="border-t first:border-t-0">
-              <JourneyStepRow step={step} index={index} />
-            </div>
-          ))}
-        </div>
-      </div>
-    </section>
+    <div className="flex items-end gap-1 h-16 w-16">
+      {values.map((v, i) => (
+        <div key={i} className="flex-1 rounded-t-sm" style={{ height: `${v}%`, backgroundColor: `rgba(201,162,39,${0.35 + i * 0.13})` }} />
+      ))}
+    </div>
   );
 }
 
-/* ---------------------------------------------------------------------- */
-/* Ledger — signature stat strip                                           */
-/* ---------------------------------------------------------------------- */
+function Analytics() {
+  const sectionRef = useRef<HTMLElement>(null);
+  const bgRef = useRef<HTMLDivElement>(null);
+  useReveal(sectionRef, ".reveal", { stagger: 0.08 });
 
-function Ledger() {
-  return (
-    <section className="px-5 py-20 sm:px-6 lg:px-8" style={{ background: ink }}>
-      <div className="mx-auto max-w-5xl">
-        <div className="flex items-center gap-4">
-          <span className="text-[13px] italic" style={{ fontFamily: display, color: "rgba(255,255,255,0.5)" }}>
-            The Ledger
-          </span>
-          <span className="h-px flex-1" style={{ background: "rgba(255,255,255,0.12)" }} />
-        </div>
-        <div className="mt-8 grid gap-y-10 sm:grid-cols-2 lg:grid-cols-4 lg:gap-x-0">
-          {ledger.map((item, index) => (
-            <div
-              key={item.label}
-              className={`px-0 lg:px-8 ${index !== 0 ? "lg:border-l" : ""}`}
-              style={{ borderColor: "rgba(255,255,255,0.1)" }}
-            >
-              <p className="text-[2.4rem]" style={{ fontFamily: display, color: "#ffffff" }}>
-                {item.value}
-              </p>
-              <p className="mt-1 text-[13px] font-semibold" style={{ fontFamily: body, color: "rgba(255,255,255,0.85)" }}>
-                {item.label}
-              </p>
-              <p className="mt-0.5 text-[11.5px]" style={{ fontFamily: body, color: "rgba(255,255,255,0.45)" }}>
-                {item.sub}
-              </p>
-            </div>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
+  useEffect(() => {
+    const ctx = gsap.context(() => {
+      const mm = gsap.matchMedia();
+      mm.add("(prefers-reduced-motion: no-preference)", () => {
+        gsap.to(bgRef.current, { yPercent: -10, ease: "none", scrollTrigger: { trigger: sectionRef.current, start: "top bottom", end: "bottom top", scrub: 0.6 } });
+      });
+    }, sectionRef);
+    return () => ctx.revert();
+  }, []);
 
-/* ---------------------------------------------------------------------- */
-/* Testimonials — quiet editorial spotlight                                */
-/* ---------------------------------------------------------------------- */
-
-function Testimonials() {
-  const [active, setActive] = useState(0);
-  const current = testimonials[active] ?? testimonials[0]!;
-
-  return (
-    <section className="px-5 py-24 sm:px-6 lg:px-8" style={{ background: paper }}>
-      <div className="mx-auto max-w-3xl text-center">
-        <Quote className="mx-auto size-6" style={{ color: gold }} />
-        <AnimatePresence mode="wait">
-          <motion.p
-            key={active}
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.35 }}
-            className="mt-6 text-[1.5rem] leading-snug sm:text-[1.8rem]"
-            style={{ fontFamily: display, fontStyle: "italic", color: ink }}
-          >
-            "{current.quote}"
-          </motion.p>
-        </AnimatePresence>
-        <div className="mt-8">
-          <p className="text-[13.5px] font-semibold" style={{ color: ink, fontFamily: body }}>
-            {current.name}
-          </p>
-          <p className="text-[12px]" style={{ color: muted, fontFamily: body }}>
-            {current.role}
-          </p>
-        </div>
-        <div className="mt-8 flex justify-center gap-2">
-          {testimonials.map((item, index) => (
-            <button
-              key={item.name}
-              onClick={() => setActive(index)}
-              aria-label={`Show testimonial from ${item.name}`}
-              className="h-1.5 rounded-full transition-all"
-              style={{ width: index === active ? 24 : 6, background: index === active ? gold : line }}
-            />
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-/* ---------------------------------------------------------------------- */
-/* CTA band                                                                 */
-/* ---------------------------------------------------------------------- */
-
-function CTABand() {
-  return (
-    <section className="px-5 py-20 sm:px-6 lg:px-8" style={{ background: paper }}>
-      <div
-        className="relative mx-auto max-w-5xl overflow-hidden rounded-[28px] px-8 py-16 text-center sm:px-14"
-        style={{ background: ink }}
-      >
-        <div
-          className="pointer-events-none absolute inset-0"
-          style={{ background: `radial-gradient(circle at 20% 20%, ${gold}20, transparent 60%)` }}
-        />
-        <div className="relative">
-          <p className="text-[10.5px] font-semibold uppercase tracking-[0.24em]" style={{ color: goldSoft, fontFamily: body }}>
-            Private demonstration
-          </p>
-          <h2 className="mx-auto mt-5 max-w-lg text-[2rem] leading-tight sm:text-[2.6rem]" style={{ fontFamily: display, color: "#ffffff" }}>
-            Begin the <span style={{ fontStyle: "italic", color: goldSoft }}>conversation.</span>
-          </h2>
-          <p className="mx-auto mt-5 max-w-sm text-[14px] leading-6" style={{ fontFamily: body, color: "rgba(255,255,255,0.6)" }}>
-            A member of our team will walk you through Story Connect for your properties.
-          </p>
-          <div className="mt-9 flex flex-wrap items-center justify-center gap-4">
-            <Link
-              to="/login"
-              className="inline-flex items-center gap-2.5 rounded-full px-7 py-3.5 text-[13px] font-semibold transition hover:brightness-110"
-              style={{ fontFamily: body, background: gold, color: ink }}
-            >
-              Request Access <ArrowRight className="size-3.5" />
-            </Link>
-            <Link
-              to="/login"
-              className="inline-flex items-center rounded-full border px-7 py-3.5 text-[13px] font-semibold transition"
-              style={{ fontFamily: body, borderColor: "rgba(255,255,255,0.18)", color: "#ffffff" }}
-              onMouseEnter={(event) => { (event.currentTarget as HTMLAnchorElement).style.background = "rgba(255,255,255,0.05)"; }}
-              onMouseLeave={(event) => { (event.currentTarget as HTMLAnchorElement).style.background = "transparent"; }}
-            >
-              Speak with Our Team
-            </Link>
-          </div>
-          <div className="mt-9 flex flex-wrap items-center justify-center gap-6 text-[11.5px]" style={{ fontFamily: body, color: "rgba(255,255,255,0.45)" }}>
-            {["Secure & compliant", "Deployed in weeks", "Dedicated success partner"].map((item) => (
-              <span key={item} className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="size-3.5" style={{ color: goldSoft }} />
-                {item}
-              </span>
-            ))}
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-/* ---------------------------------------------------------------------- */
-/* Footer                                                                    */
-/* ---------------------------------------------------------------------- */
-
-function Footer() {
-  const columns = [
-    { heading: "Platform", items: ["Communicate", "Recognize", "Develop", "Understand"] },
-    { heading: "Company", items: ["Philosophy", "Case Studies", "Careers", "Contact"] },
-    { heading: "Legal", items: ["Privacy Policy", "Terms of Service", "Security"] }
+  const metrics: { title: string; type: "ring" | "bars"; value?: number; values?: number[] }[] = [
+    { title: "Employee Satisfaction", type: "ring", value: 92 },
+    { title: "Training Progress", type: "bars", values: [55, 70, 82, 90, 96] },
+    { title: "Department Performance", type: "bars", values: [68, 84, 60, 92, 77] },
+    { title: "Recognition Activity", type: "bars", values: [40, 62, 55, 80, 95] },
+    { title: "Employee Growth", type: "ring", value: 76 },
+    { title: "AI Usage", type: "ring", value: 83 },
   ];
 
   return (
-    <footer className="px-5 py-16 sm:px-6 lg:px-8" style={{ background: ink }}>
-      <div className="mx-auto max-w-5xl">
-        <div className="grid gap-12 lg:grid-cols-[1.2fr_2fr]">
-          <div>
-            <div className="flex items-center gap-2.5">
-              <Mark />
-              <span className="text-[15px]" style={{ fontFamily: display, fontStyle: "italic", color: "#ffffff" }}>
-                Story Connect
-              </span>
+    <section ref={sectionRef} id="analytics" className="relative py-32 md:py-40 overflow-hidden" style={{ backgroundColor: "var(--ink)" }}>
+      <div ref={bgRef} className="absolute inset-0" style={{ opacity: 0.3 }}>
+        <img src="/images/analytics-bg.jpg" alt="" aria-hidden="true" loading="lazy" className="w-full h-full object-cover" style={{ filter: "blur(2px) saturate(0.85)" }} />
+      </div>
+      <div className="absolute inset-0" style={{ background: "linear-gradient(to bottom, rgba(20,23,26,0.8), rgba(20,23,26,0.94))" }} />
+
+      <div className="container mx-auto px-5 md:px-10 relative z-10">
+        <div className="reveal max-w-xl mb-16">
+          <span className="sc-eyebrow" style={{ color: "var(--gold)" }}>Analytics</span>
+          <h2 className="sc-display text-[30px] md:text-[42px] mt-4 leading-[1.15]" style={{ color: "#F3EFE4" }}>
+            Turn engagement into a business metric.
+          </h2>
+        </div>
+
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-5 max-w-3xl">
+          {metrics.map((m) => (
+            <div
+              key={m.title}
+              className="reveal p-6 rounded-2xl flex flex-col items-center text-center gap-4"
+              style={{ border: "1px solid rgba(255,255,255,0.12)" }}
+            >
+              <span className="text-xs leading-snug" style={{ color: "rgba(243,239,228,0.75)" }}>{m.title}</span>
+              {m.type === "ring" ? <MiniRing value={m.value ?? 0} /> : <MiniBars values={m.values ?? []} />}
             </div>
-            <p className="mt-6 max-w-xs text-[13.5px] leading-6" style={{ fontFamily: body, color: "rgba(255,255,255,0.5)" }}>
-              An employee experience platform built exclusively for luxury hospitality.
-            </p>
-          </div>
-          <div className="grid grid-cols-2 gap-8 sm:grid-cols-3">
-            {columns.map((col) => (
-              <div key={col.heading}>
-                <h3 className="text-[11px] font-semibold uppercase tracking-[0.14em]" style={{ fontFamily: body, color: "rgba(255,255,255,0.7)" }}>
-                  {col.heading}
-                </h3>
-                <div className="mt-4 space-y-3">
-                  {col.items.map((item) => (
-                    <a
-                      key={item}
-                      href="#"
-                      className="block text-[13.5px] transition"
-                      style={{ fontFamily: body, color: "rgba(255,255,255,0.45)" }}
-                      onMouseEnter={(event) => { (event.currentTarget as HTMLAnchorElement).style.color = "rgba(255,255,255,0.8)"; }}
-                      onMouseLeave={(event) => { (event.currentTarget as HTMLAnchorElement).style.color = "rgba(255,255,255,0.45)"; }}
-                    >
-                      {item}
-                    </a>
-                  ))}
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* ─────────────────────────────────────────────────────────────────
+   9. TESTIMONIALS
+───────────────────────────────────────────────────────────────── */
+function InitialsAvatar({ name }: { name: string }) {
+  const initials = name.split(" ").map((n) => n[0]).slice(0, 2).join("");
+  return (
+    <div className="w-11 h-11 rounded-full flex items-center justify-center shrink-0" style={{ backgroundColor: "var(--charcoal)" }} aria-hidden="true">
+      <span className="sc-display text-sm" style={{ color: "var(--gold)" }}>{initials}</span>
+    </div>
+  );
+}
+
+function Testimonials() {
+  const ref = useRef<HTMLElement>(null);
+  useReveal(ref, ".reveal", { stagger: 0.1 });
+
+  const quotes = [
+    {
+      name: "Isabelle Moreau",
+      role: "General Manager, Aurelio Bay Resort",
+      quote: "Our team finally has one place to find answers, get recognized, and grow. Onboarding time dropped by half in the first quarter.",
+    },
+    {
+      name: "Marcus Webb",
+      role: "HR Director, Kingsley Hotel Group",
+      quote: "We went from chasing training completion in spreadsheets to seeing it live, by property, by department.",
+    },
+    {
+      name: "Priya Nair",
+      role: "Operations Director, Solene Collection",
+      quote: "The AI assistant handles the questions that used to interrupt every shift lead's day. Our floor managers get their time back.",
+    },
+    {
+      name: "Daniel Farrow",
+      role: "Training Manager, Aurelio Bay Resort",
+      quote: "Consistency was always our hardest problem across properties. Now every new hire gets the exact same standard, every time.",
+    },
+  ];
+
+  return (
+    <section ref={ref} id="testimonials" className="py-28 md:py-32" style={{ backgroundColor: "var(--ivory)" }}>
+      <div className="container mx-auto px-5 md:px-10">
+        <div className="max-w-xl mb-16">
+          <span className="reveal sc-eyebrow" style={{ color: "var(--gold-deep)" }}>What Leaders Say</span>
+          <h2 className="reveal sc-display text-[30px] md:text-[42px] mt-4 leading-[1.15]" style={{ color: "var(--ink)" }}>
+            Trusted by hospitality leadership.
+          </h2>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
+          {quotes.map((t) => (
+            <div key={t.name} className="reveal flex flex-col gap-5 pt-8" style={{ borderTop: "1px solid var(--hairline)" }}>
+              <Quote className="w-6 h-6" style={{ color: "var(--gold)" }} aria-hidden="true" />
+              <p className="text-sm leading-relaxed" style={{ color: "var(--ink)" }}>&ldquo;{t.quote}&rdquo;</p>
+              <div className="flex items-center gap-3 mt-auto">
+                <InitialsAvatar name={t.name} />
+                <div>
+                  <div className="text-sm font-semibold" style={{ color: "var(--ink)" }}>{t.name}</div>
+                  <div className="text-xs" style={{ color: "var(--stone)" }}>{t.role}</div>
                 </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* ─────────────────────────────────────────────────────────────────
+   10. SECURITY
+───────────────────────────────────────────────────────────────── */
+function Security() {
+  const ref = useRef<HTMLElement>(null);
+  useReveal(ref, ".reveal", { stagger: 0.06 });
+
+  const items = [
+    { Icon: Shield, label: "Role-Based Access Control" },
+    { Icon: EyeOff, label: "Private AI" },
+    { Icon: Lock, label: "Encrypted Data" },
+    { Icon: ScrollText, label: "Audit Logs" },
+    { Icon: KeyRound, label: "Secure Authentication" },
+    { Icon: Server, label: "Local AI Deployment" },
+    { Icon: ShieldCheck, label: "Hotel Data Privacy" },
+  ];
+
+  return (
+    <section ref={ref} id="security" className="py-28 md:py-32" style={{ backgroundColor: "var(--white)" }}>
+      <div className="container mx-auto px-5 md:px-10">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-14">
+          <div className="lg:col-span-4">
+            <span className="reveal sc-eyebrow" style={{ color: "var(--gold-deep)" }}>Security &amp; Privacy</span>
+            <h2 className="reveal sc-display text-[30px] md:text-[38px] mt-4 leading-[1.2]" style={{ color: "var(--ink)" }}>
+              Enterprise-grade, hospitality-ready.
+            </h2>
+          </div>
+
+          <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-x-10">
+            {items.map(({ Icon, label }) => (
+              <div key={label} className="reveal flex items-center gap-4 py-4" style={{ borderBottom: "1px solid var(--hairline)" }}>
+                <Icon className="w-5 h-5 shrink-0" style={{ color: "var(--gold-deep)" }} />
+                <span className="text-sm font-medium" style={{ color: "var(--ink)" }}>{label}</span>
               </div>
             ))}
           </div>
         </div>
-        <div
-          className="mt-14 flex flex-col gap-3 border-t pt-6 text-[11.5px] sm:flex-row sm:items-center sm:justify-between"
-          style={{ borderColor: "rgba(255,255,255,0.08)", fontFamily: body, color: "rgba(255,255,255,0.35)" }}
-        >
-          <p>© 2026 Story Connect. All rights reserved.</p>
-          <div className="flex items-center gap-2">
-            <Bell className="size-3" /> Made for hospitality, by design.
-          </div>
-        </div>
       </div>
-    </footer>
+    </section>
   );
 }
 
-/* ---------------------------------------------------------------------- */
-/* Page                                                                      */
-/* ---------------------------------------------------------------------- */
+/* ─────────────────────────────────────────────────────────────────
+   11. REQUEST DEMO
+───────────────────────────────────────────────────────────────── */
+function RequestDemo() {
+  const goTo = useGoTo();
+  const ref = useRef<HTMLElement>(null);
+  useReveal(ref, ".reveal", { stagger: 0.1 });
 
-export default function LandingPage() {
   return (
-    <main className="text-[#081120]" style={{ fontFamily: body }}>
-      <Header />
+    <section ref={ref} className="relative py-40 md:py-52 overflow-hidden">
+      <img src="/images/cta-lobby.jpg" alt="" aria-hidden="true" loading="lazy" className="absolute inset-0 w-full h-full object-cover" />
+      <div className="absolute inset-0" style={{ background: "linear-gradient(to bottom, rgba(20,23,26,0.6), rgba(20,23,26,0.82))" }} />
+      <div className="container mx-auto px-5 md:px-10 relative z-10 text-center">
+        <h2 className="reveal sc-display text-[32px] md:text-[50px] mb-6 leading-[1.15] max-w-2xl mx-auto" style={{ color: "#FFFFFF" }}>
+          Elevate Your Employee Experience.
+        </h2>
+        <p className="reveal text-base max-w-md mx-auto mb-10" style={{ color: "rgba(255,255,255,0.8)" }}>
+          See how Story Connect brings your entire hotel together — request a personalized demo.
+        </p>
+        <button
+          onClick={() => goTo("/login")}
+          className="reveal px-10 py-5 rounded-full font-semibold text-base transition-all hover:brightness-110 shadow-2xl"
+          style={{ backgroundColor: "var(--gold)", color: "var(--gold-deep)" }}
+        >
+          Request a Demo
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/* ─────────────────────────────────────────────────────────────── */
+export default function LandingPage() {
+  useLenis();
+  const [email, setEmail] = useState("");
+  const [subscribed, setSubscribed] = useState(false);
+
+  const handleSubscribe = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (email.trim()) {
+      setSubscribed(true);
+      setEmail("");
+    }
+  };
+
+  return (
+    <TransitionProvider>
+    <div className="sc-root min-h-screen selection:bg-yellow-100">
+      <style dangerouslySetInnerHTML={{ __html: GLOBAL_STYLES }} />
+
+      <Navbar />
       <Hero />
-      <Journey />
-      <Ledger />
+      <Problem />
+      <Solution />
+      <Capabilities />
+      <AISection />
+      <DepartmentCollaboration />
+      <RoleBased />
+      <Analytics />
       <Testimonials />
-      <CTABand />
-      <Footer />
-    </main>
+      <Security />
+      <RequestDemo />
+
+      {/* 12. FOOTER */}
+      <footer className="pt-20 pb-10" style={{ backgroundColor: "var(--white)", borderTop: "1px solid var(--hairline)" }}>
+        <div className="container mx-auto px-5 md:px-10">
+          <div className="grid grid-cols-1 md:grid-cols-4 lg:grid-cols-12 gap-12 mb-16">
+            <div className="lg:col-span-4">
+              <div className="sc-display text-2xl mb-6" style={{ color: "var(--gold-deep)" }}>Story Connect</div>
+              <p className="max-w-sm mb-8 text-sm leading-relaxed" style={{ color: "var(--stone)" }}>
+                The AI Employee Experience Platform for luxury hospitality — communication,
+                training, recognition, and AI, in one intelligent workspace.
+              </p>
+              <div className="flex gap-4">
+                {[
+                  { Icon: Globe, label: "Story Connect website" },
+                  { Icon: Mail, label: "Email Story Connect" },
+                  { Icon: Share2, label: "Story Connect on social" },
+                ].map(({ Icon, label }, i) => (
+                  <a
+                    key={i}
+                    href="#"
+                    aria-label={label}
+                    className="w-10 h-10 rounded-full flex items-center justify-center transition-colors"
+                    style={{ border: "1px solid var(--hairline)", color: "var(--stone)" }}
+                  >
+                    <Icon className="w-4 h-4" aria-hidden="true" />
+                  </a>
+                ))}
+              </div>
+            </div>
+
+            <div className="lg:col-span-2">
+              <h5 className="sc-eyebrow mb-6" style={{ color: "var(--ink)" }}>Platform</h5>
+              <ul className="space-y-4 text-sm" style={{ color: "var(--stone)" }}>
+                {["Capabilities", "Enterprise AI", "Analytics", "Security"].map((item) => (
+                  <li key={item}><a href="#" className="transition-colors hover:opacity-70">{item}</a></li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="lg:col-span-2">
+              <h5 className="sc-eyebrow mb-6" style={{ color: "var(--ink)" }}>Company</h5>
+              <ul className="space-y-4 text-sm" style={{ color: "var(--stone)" }}>
+                {["About Us", "Our Vision", "Careers", "Press"].map((item) => (
+                  <li key={item}><a href="#" className="transition-colors hover:opacity-70">{item}</a></li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="lg:col-span-4">
+              <h5 className="sc-eyebrow mb-6" style={{ color: "var(--ink)" }}>Stay Connected</h5>
+              <p className="text-sm mb-6" style={{ color: "var(--stone)" }}>Insights into the future of five-star service.</p>
+              <form onSubmit={handleSubscribe} className="flex">
+                <label htmlFor="footer-email" className="sr-only">Email address</label>
+                <input
+                  id="footer-email"
+                  type="email"
+                  required
+                  placeholder="Email address"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="flex-1 px-6 py-3 rounded-l-full border-0 outline-none text-sm"
+                  style={{ backgroundColor: "rgba(228,225,216,0.4)" }}
+                />
+                <button
+                  type="submit"
+                  className="px-6 py-3 rounded-r-full text-sm font-semibold transition-all hover:brightness-110"
+                  style={{ backgroundColor: "var(--gold-deep)", color: "#ffffff" }}
+                >
+                  {subscribed ? "Joined!" : "Join"}
+                </button>
+              </form>
+            </div>
+          </div>
+
+          <div className="pt-10 flex flex-col md:flex-row justify-between items-center gap-6" style={{ borderTop: "1px solid var(--hairline)" }}>
+            <div className="text-xs" style={{ color: "var(--stone)" }}>
+              © 2024 Story Connect. All rights reserved. Part of the Luxury Enterprise Group.
+            </div>
+            <div className="flex gap-8 text-xs" style={{ color: "var(--stone)" }}>
+              {["Privacy Policy", "Terms of Service", "Cookies"].map((item) => (
+                <a key={item} href="#" className="transition-colors hover:opacity-70">{item}</a>
+              ))}
+            </div>
+          </div>
+        </div>
+      </footer>
+    </div>
+    </TransitionProvider>
   );
 }

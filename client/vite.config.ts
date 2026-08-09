@@ -15,7 +15,11 @@ export default defineConfig({
     port: 5173,
     proxy: {
       "/api": "http://localhost:4000",
-      "/health": "http://localhost:4000"
+      "/health": "http://localhost:4000",
+      "/ai-api": {
+        target: "http://localhost:8080",
+        rewrite: (path) => path.replace(/^\/ai-api/, "")
+      }
     }
   }
 });

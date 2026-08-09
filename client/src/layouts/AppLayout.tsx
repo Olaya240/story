@@ -1,356 +1,499 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Award,
-  BarChart3,
   Bell,
   BookOpen,
+  Bot,
   BriefcaseBusiness,
-  Building2,
-  CircleHelp,
-  Command,
+  ChartBar,
   GraduationCap,
-  Home,
+  Layers,
+  LayoutDashboard,
   LogOut,
   Menu,
-  Moon,
   Newspaper,
   Search,
   Settings,
-  Sparkles,
+  ShieldAlert,
+  ShieldCheck,
   Sun,
+  Moon,
   Users,
-  X
+  Crown,
+  Building2,
+  User,
+  Shield,
 } from "lucide-react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Button } from "@/components/ui/Button";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { cn } from "@/utils/cn";
+import { AiAssistantModal } from "@/components/ai/AiAssistantModal";
+import { GlobalSearchModal } from "@/components/search/GlobalSearchModal";
+import { AiModalProvider, useAiModal } from "@/contexts/AiModalContext";
 
-const navGroups = [
-  {
-    label: "Command",
-    items: [
-      { label: "Dashboard", to: "/app", icon: Home },
-      { label: "Analytics", to: "/app/analytics", icon: BarChart3 },
-      { label: "Notifications", to: "/app/notifications", icon: Bell }
-    ]
-  },
-  {
-    label: "Experience",
-    items: [
-      { label: "Employees", to: "/app/employees", icon: Users },
-      { label: "News", to: "/app/news", icon: Newspaper },
-      { label: "Recognition", to: "/app/recognition", icon: Award },
-      { label: "Training", to: "/app/training", icon: GraduationCap },
-      { label: "Career", to: "/app/career", icon: BriefcaseBusiness },
-      { label: "Surveys", to: "/app/surveys", icon: BookOpen }
-    ]
-  },
-  {
-    label: "Admin",
-    items: [
-      { label: "Settings", to: "/app/settings", icon: Settings },
-      { label: "Help", to: "/app/help", icon: CircleHelp }
-    ]
-  }
+/* ─── Nav structure ────────────────────────────────────────────── */
+const navItems = [
+  { label: "Dashboard",    to: "/app",              icon: LayoutDashboard,  exact: true },
+  { label: "Directory",    to: "/app/employees",    icon: Users },
+  { label: "News",         to: "/app/news",         icon: Newspaper },
+  { label: "Recognition",  to: "/app/recognition",  icon: Award },
+  { label: "Training",     to: "/app/training",     icon: GraduationCap },
+  { label: "Career",        to: "/app/career",        icon: BriefcaseBusiness },
+  { label: "AI Assistant",  to: "/app/ai-assistant",  icon: Bot },
+  { label: "Surveys",       to: "/app/surveys",       icon: BookOpen },
+  { label: "Analytics",     to: "/app/analytics",     icon: ChartBar },
 ];
 
-const mobilePrimaryItems = navGroups.flatMap((group) => group.items).slice(0, 5);
-
-function currentPage(pathname: string) {
-  const allItems = navGroups.flatMap((group) => group.items);
-  const match = allItems
-    .filter((item) => (item.to === "/app" ? pathname === "/app" : pathname.startsWith(item.to)))
-    .sort((a, b) => b.to.length - a.to.length)[0];
-  return match?.label ?? "Workspace";
+/* ─── Page search placeholders ─────────────────────────────────── */
+function getSearchPlaceholder(pathname: string) {
+  if (pathname.includes("/app/settings")) return "Search settings...";
+  if (pathname.includes("/app/employees")) return "Search directory...";
+  if (pathname.includes("/app/news")) return "Search feed...";
+  if (pathname.includes("/app/analytics")) return "Search analytics...";
+  if (pathname.includes("/app/career")) return "Search roles, mentors...";
+  if (pathname.includes("/app/training")) return "Search courses...";
+  return "Search...";
 }
 
-function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
-  let itemIndex = 0;
-
+/* ─── Sidebar logo ─────────────────────────────────────────────── */
+function SidebarLogo() {
   return (
-    <>
-      <motion.div
-        initial={{ opacity: 0, y: -8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-        className="mb-5 rounded-[20px] border border-white/12 bg-white/[0.08] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,.08)]"
-      >
-        <div className="flex items-center gap-3">
-          <motion.div
-            whileHover={{ rotate: 8, scale: 1.06 }}
-            transition={{ type: "spring", stiffness: 300, damping: 15 }}
-            className="grid size-12 shrink-0 place-items-center rounded-2xl bg-gold text-white shadow-[0_16px_40px_rgba(201,168,76,.25)]"
-          >
-            <Sparkles className="size-5" />
-          </motion.div>
-          <div className="min-w-0">
-            <p className="truncate text-base font-semibold text-gold">Story Connect</p>
-            <p className="truncate text-xs font-medium" style={{ color: "rgba(255,255,255,0.8)" }}>Luxury hotel EX platform</p>
-          </div>
-        </div>
-      </motion.div>
-
-      <nav className="min-h-0 flex-1 space-y-5 overflow-y-auto pr-1 [scrollbar-width:thin] [scrollbar-color:rgba(201,168,76,.35)_transparent]">
-        {navGroups.map((group) => (
-          <div key={group.label}>
-            <p className="mb-2 px-3 text-[11px] font-bold uppercase tracking-[0.18em]" style={{ color: "rgba(226,232,240,0.8)" }}>{group.label}</p>
-            <div className="space-y-1">
-              {group.items.map((item) => {
-                const currentIndex = itemIndex++;
-                return (
-                  <motion.div
-                    key={item.to}
-                    initial={{ opacity: 0, x: -8 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ duration: 0.35, delay: currentIndex * 0.035, ease: [0.22, 1, 0.36, 1] }}
-                  >
-                    <NavLink
-                      to={item.to}
-                      end={item.to === "/app"}
-                      onClick={onNavigate}
-                      className={({ isActive }) =>
-                        cn(
-                          "group relative flex h-12 items-center gap-3 overflow-hidden rounded-2xl px-3.5 text-sm font-semibold transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-gold/45",
-                          isActive ? "text-navy" : ""
-                        )
-                      }
-                      style={({ isActive }) => (isActive ? {} : { color: "rgba(255,255,255,0.85)" })}
-                      onMouseEnter={(event) => {
-                        const el = event.currentTarget as HTMLAnchorElement;
-                        if (el.getAttribute("aria-current") !== "page") el.style.color = "#ffffff";
-                      }}
-                      onMouseLeave={(event) => {
-                        const el = event.currentTarget as HTMLAnchorElement;
-                        if (el.getAttribute("aria-current") !== "page") el.style.color = "rgba(255,255,255,0.85)";
-                      }}
-                    >
-                      {({ isActive }) => (
-                        <>
-                          {/* animated hover wash — sits behind content, fades on hover only when not active */}
-                          {!isActive && (
-                            <span className="pointer-events-none absolute inset-0 -z-10 rounded-2xl bg-white/0 transition-colors duration-200 group-hover:bg-white/10" />
-                          )}
-
-                          {/* sliding active highlight — shared layoutId animates smoothly between items */}
-                          {isActive && (
-                            <motion.span
-                              layoutId="active-nav-pill"
-                              transition={{ type: "spring", stiffness: 380, damping: 32 }}
-                              className="absolute inset-0 -z-10 rounded-2xl bg-gold shadow-[0_14px_36px_rgba(201,168,76,.28)] ring-1 ring-gold/40"
-                            />
-                          )}
-
-                          <span
-                            className={cn(
-                              "grid size-8 shrink-0 place-items-center rounded-xl bg-white/10 transition-all duration-200 group-hover:bg-white/15 group-hover:scale-110",
-                              isActive && "bg-white/15 text-navy ring-1 ring-gold/20 group-hover:bg-white/15 group-hover:text-navy"
-                            )}
-                            style={isActive ? undefined : { color: "rgba(255,255,255,0.8)" }}
-                          >
-                            <item.icon className="size-4" />
-                          </span>
-
-                          <span className="truncate" style={isActive ? undefined : { color: "rgba(255,255,255,0.85)" }}>
-                            {item.label}
-                          </span>
-                        </>
-                      )}
-                    </NavLink>
-                  </motion.div>
-                );
-              })}
-            </div>
-          </div>
-        ))}
-      </nav>
-
-      <motion.div
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4, delay: 0.15 }}
-        className="mt-4 shrink-0 rounded-[20px] border border-white/12 bg-white/[0.08] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,.08)]"
-      >
-        <div className="flex items-center justify-between gap-3">
-          <p className="text-sm font-semibold text-white">Employee pulse</p>
-          <span className="rounded-full bg-gold/18 px-2.5 py-1 text-xs font-bold text-gold">84%</span>
-        </div>
-        <p className="mt-1 text-xs font-medium leading-5" style={{ color: "rgba(203,213,225,0.8)" }}>Participation this month</p>
-        <div className="mt-3 h-2 rounded-full bg-white/12">
-          <motion.div
-            initial={{ width: 0 }}
-            animate={{ width: "84%" }}
-            transition={{ duration: 0.9, delay: 0.3, ease: [0.22, 1, 0.36, 1] }}
-            className="h-2 rounded-full bg-gold shadow-[0_0_18px_rgba(201,168,76,.35)]"
-          />
-        </div>
-      </motion.div>
-    </>
+    <div className="flex items-center gap-2.5 px-5 py-5 border-b border-gray-100">
+      <div className="w-8 h-8 rounded-lg bg-[#C9A227] flex items-center justify-center shrink-0 shadow-sm">
+        <span className="text-white font-bold text-sm leading-none">S</span>
+      </div>
+      <div className="min-w-0">
+        <p className="text-sm font-bold text-gray-900 leading-tight">Story Connect</p>
+        <p className="text-[10px] text-gray-400 leading-tight tracking-wide font-medium">Luxury Enterprise</p>
+      </div>
+    </div>
   );
 }
 
-export function AppLayout() {
-  const { user, logout } = useAuth();
-  const { theme, toggleTheme } = useTheme();
+/* ─── Nav link ─────────────────────────────────────────────────── */
+function SideNavLink({ item, onClick }: { item: typeof navItems[0]; onClick?: () => void }) {
+  const Icon = item.icon;
+  return (
+    <NavLink
+      to={item.to}
+      end={item.exact}
+      onClick={onClick}
+      className={({ isActive }) =>
+        cn(
+          "flex items-center gap-3 px-5 py-2.5 text-sm transition-colors duration-150 relative",
+          "border-l-[3px]",
+          isActive
+            ? "border-l-[#C9A227] bg-[rgba(201,162,39,0.08)] text-[#C9A227] font-semibold"
+            : "border-l-transparent text-gray-500 hover:bg-gray-50 hover:text-gray-800 font-medium"
+        )
+      }
+    >
+      <Icon className="w-[18px] h-[18px] shrink-0" />
+      <span>{item.label}</span>
+    </NavLink>
+  );
+}
+
+/* ─── User footer card ─────────────────────────────────────────── */
+function SidebarUserCard({ user }: { user: { name: string; title?: string; avatar?: string; role: string } }) {
   const navigate = useNavigate();
-  const location = useLocation();
-  const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
-  const [globalSearch, setGlobalSearch] = useState("");
+  const { logout } = useAuth();
+  return (
+    <div className="border-t border-gray-100 p-3">
+      <div className="w-full flex items-center gap-2.5 rounded-lg p-2 hover:bg-gray-50 transition-colors text-left">
+        <div
+          className="flex items-center gap-2.5 flex-1 min-w-0 cursor-pointer"
+          onClick={() => navigate("/app/profile")}
+        >
+          <img
+            src={user.avatar ?? `https://ui-avatars.com/api/?name=${encodeURIComponent(user.name)}&background=C9A227&color=fff`}
+            alt={user.name}
+            className="w-8 h-8 rounded-full object-cover shrink-0"
+          />
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-semibold text-gray-900 truncate">{user.name}</p>
+            <p className="text-[10px] text-gray-400 truncate">
+              {user.role === "ADMINISTRATOR" ? "Super Admin" : user.role === "HR_MANAGER" ? "HR Manager" : user.role === "DEPARTMENT_MANAGER" ? "General Manager" : "Employee"}
+            </p>
+          </div>
+        </div>
+        <button
+          className="p-1 text-gray-400 hover:text-gray-600 transition-colors"
+          onClick={() => { logout(); navigate("/login"); }}
+          aria-label="Sign out"
+        >
+          <LogOut className="w-3.5 h-3.5" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/* ─── Role-based Nav Item Filtering ────────────────────────────── */
+function getRoleNavItems(role?: string) {
+  switch (role) {
+    case "ADMINISTRATOR":
+      return [
+        { label: "Dashboard",       to: "/app",              icon: LayoutDashboard, exact: true },
+        { label: "Users",           to: "/app/employees",    icon: Users },
+        { label: "Roles",           to: "/app/roles",        icon: ShieldCheck },
+        { label: "Departments",     to: "/app/departments",  icon: Layers },
+        { label: "Analytics",       to: "/app/analytics",    icon: ChartBar },
+        { label: "AI Analytics",    to: "/app/ai-analytics", icon: Bot },
+        { label: "AI Settings",     to: "/app/ai-settings",  icon: Bot },
+        { label: "System Settings", to: "/app/settings",     icon: Settings },
+        { label: "Audit Logs",      to: "/app/audit-logs",   icon: ShieldAlert },
+        { label: "Notifications",   to: "/app/notifications",icon: Bell },
+      ];
+    case "HR_MANAGER":
+      return [
+        { label: "Dashboard",       to: "/app",              icon: LayoutDashboard, exact: true },
+        { label: "Employees",       to: "/app/employees",    icon: Users },
+        { label: "Training",        to: "/app/training",     icon: GraduationCap },
+        { label: "Recognition",     to: "/app/recognition",  icon: Award },
+        { label: "Career",          to: "/app/career",       icon: BriefcaseBusiness },
+        { label: "News",            to: "/app/news",         icon: Newspaper },
+        { label: "Surveys",          to: "/app/surveys",       icon: BookOpen },
+        { label: "Analytics",        to: "/app/analytics",    icon: ChartBar },
+        { label: "AI Assistant",     to: "/app/ai-assistant", icon: Bot },
+        { label: "Settings",        to: "/app/settings",     icon: Settings },
+        { label: "Notifications",   to: "/app/notifications",icon: Bell },
+      ];
+    case "DEPARTMENT_MANAGER":
+      return [
+        { label: "Dashboard",       to: "/app",              icon: LayoutDashboard, exact: true },
+        { label: "My Team",         to: "/app/employees",    icon: Users },
+        { label: "Training",        to: "/app/training",     icon: GraduationCap },
+        { label: "Recognition",     to: "/app/recognition",  icon: Award },
+        { label: "Career",          to: "/app/career",       icon: BriefcaseBusiness },
+        { label: "News",            to: "/app/news",         icon: Newspaper },
+        { label: "AI Assistant",     to: "/app/ai-assistant", icon: Bot },
+        { label: "Notifications",   to: "/app/notifications",icon: Bell },
+      ];
+    case "EMPLOYEE":
+    default:
+      return [
+        { label: "Dashboard",       to: "/app",              icon: LayoutDashboard, exact: true },
+        { label: "My Profile",      to: "/app/profile",      icon: Users },
+        { label: "My Trainings",    to: "/app/training",     icon: GraduationCap },
+        { label: "Career",           to: "/app/career",       icon: BriefcaseBusiness },
+        { label: "News",            to: "/app/news",         icon: Newspaper },
+        { label: "Recognition",     to: "/app/recognition",  icon: Award },
+        { label: "Surveys",          to: "/app/surveys",      icon: BookOpen },
+        { label: "AI Assistant",     to: "/app/ai-assistant", icon: Bot },
+        { label: "Notifications",   to: "/app/notifications",icon: Bell },
+      ];
+  }
+}
+
+/* ─── Sidebar content ──────────────────────────────────────────── */
+function SidebarContent({ user, onNavigate }: { user: any; onNavigate?: () => void }) {
+  const items = getRoleNavItems(user?.role);
+  const showAdminSection = user?.role === "ADMINISTRATOR" || user?.role === "HR_MANAGER";
 
   return (
-    <div className="min-h-screen bg-[#f6f7f9] text-ink">
-      <aside className="fixed left-4 top-4 z-30 hidden h-[calc(100vh-2rem)] w-[280px] flex-col rounded-[24px] border border-white/10 bg-[#101b31] p-4 shadow-[0_28px_90px_rgba(15,23,42,.28)] lg:flex">
-        <SidebarContent />
+    <div className="flex flex-col h-full">
+      <SidebarLogo />
+      <nav className="flex-1 py-3 overflow-y-auto space-y-0.5">
+        {items.map((item) => (
+          <SideNavLink key={item.to + item.label} item={item} onClick={onNavigate} />
+        ))}
+      </nav>
+      {user && <SidebarUserCard user={user} />}
+    </div>
+  );
+}
+
+/* ─── Top Header (Matching screenshot exactly) ─────────────────── */
+function TopHeader({ onMenuClick, onSearchOpen, onAiOpen, user }: {
+  onMenuClick: () => void;
+  onSearchOpen: () => void;
+  onAiOpen: () => void;
+  user: any;
+}) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const placeholder = getSearchPlaceholder(location.pathname);
+  const { theme, toggleTheme } = useTheme();
+
+  return (
+    <header className="sticky top-0 z-20 bg-background/80 backdrop-blur-md border-b border-border h-16 flex items-center px-6 md:px-10 justify-between gap-4">
+      {/* Mobile menu trigger */}
+      <button
+        className="lg:hidden p-2 rounded-lg text-muted-foreground hover:bg-muted transition-colors"
+        onClick={onMenuClick}
+        aria-label="Open menu"
+      >
+        <Menu className="w-5 h-5" />
+      </button>
+
+      {/* Fully rounded search pill */}
+      <button
+        onClick={onSearchOpen}
+        className="flex items-center gap-3 w-full max-w-md h-10 bg-muted/70 hover:bg-muted rounded-full px-5 text-sm text-muted-foreground transition-all text-left border border-transparent hover:border-border"
+      >
+        <Search className="w-4 h-4 shrink-0 text-muted-foreground stroke-[1.75]" />
+        <span className="truncate text-muted-foreground font-normal text-sm">{placeholder}</span>
+      </button>
+
+      {/* Right side controls */}
+      <div className="flex items-center gap-4 ml-auto">
+        {/* Dark Mode Toggle */}
+        <button
+          className="p-2 text-muted-foreground hover:text-foreground hover:bg-muted rounded-full transition-colors"
+          onClick={toggleTheme}
+          aria-label="Toggle dark mode"
+          title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+        >
+          {theme === "dark" ? <Sun className="w-4 h-4 text-gold" /> : <Moon className="w-4 h-4 text-slate-600" />}
+        </button>
+
+        {/* Notifications Bell */}
+        <button
+          className="p-2 text-muted-foreground hover:text-foreground hover:bg-muted rounded-full transition-colors relative"
+          onClick={() => navigate("/app/notifications")}
+          aria-label="Notifications"
+        >
+          <Bell className="w-4 h-4 stroke-[1.6]" />
+          <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-gold animate-pulse" />
+        </button>
+
+        {/* Bot AI Icon */}
+        <button
+          className="p-1.5 text-slate-600 hover:text-slate-900 transition-colors rounded-lg"
+          onClick={onAiOpen}
+          aria-label="AI Assistant"
+        >
+          <Bot className="w-5 h-5 stroke-[1.6]" />
+        </button>
+
+        {/* Vertical Divider */}
+        <div className="h-6 w-[1px] bg-[#d1c5af]/60" />
+
+        {/* Instant Role Switcher Dropdown */}
+        <div className="relative group">
+          <button
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#FAF5E6] border border-[#F0E4C3] text-xs font-bold text-[#8B7319] hover:bg-[#F5ECCF] transition-all shadow-2xs"
+            title="Switch Dashboard Role"
+          >
+            <span className="flex items-center gap-1.5">
+              {user?.role === "HR_MANAGER" ? (
+                <><Crown className="w-3.5 h-3.5" /> HR Manager</>
+              ) : user?.role === "DEPARTMENT_MANAGER" ? (
+                <><Building2 className="w-3.5 h-3.5" /> Dept Manager</>
+              ) : user?.role === "ADMINISTRATOR" ? (
+                <><Shield className="w-3.5 h-3.5" /> Super Admin</>
+              ) : (
+                <><User className="w-3.5 h-3.5" /> Employee</>
+              )}
+            </span>
+          </button>
+
+          {/* Quick Dropdown Menu */}
+          <div className="absolute right-0 top-full mt-1 hidden group-hover:flex flex-col w-48 bg-white border border-gray-200 rounded-xl shadow-lg p-1.5 z-50">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400 px-2.5 py-1">Switch Dashboard Role</p>
+            <button
+              onClick={() => {
+                const hrUser = {
+                  id: "emp-hr-01",
+                  name: "Sophia Laurent",
+                  email: "sophia.laurent@hotels-story.com",
+                  role: "HR_MANAGER",
+                  department: "People & Culture",
+                  title: "Director of People & Culture",
+                  avatar: "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=256&q=80"
+                };
+                window.localStorage.setItem("story-user", JSON.stringify(hrUser));
+                window.location.reload();
+              }}
+              className={cn(
+                "flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-semibold text-left transition-colors",
+                user?.role === "HR_MANAGER" ? "bg-[#FAF5E6] text-[#8B7319]" : "text-gray-700 hover:bg-gray-50"
+              )}
+            >
+              <span className="flex items-center gap-1.5"><Crown className="w-3.5 h-3.5 text-[#C9A227]" /> HR Manager</span>
+              {user?.role === "HR_MANAGER" && <span className="text-[10px] text-[#8B7319]">Active</span>}
+            </button>
+
+            <button
+              onClick={() => {
+                const deptManager = {
+                  id: "emp-001",
+                  name: "Redoine El Fakir",
+                  email: "redoine.elfakir@hotels-story.com",
+                  role: "DEPARTMENT_MANAGER",
+                  department: "Rooms",
+                  title: "Manager Room Service",
+                  avatar: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=256&q=80"
+                };
+                window.localStorage.setItem("story-user", JSON.stringify(deptManager));
+                window.location.reload();
+              }}
+              className={cn(
+                "flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-semibold text-left transition-colors",
+                user?.role === "DEPARTMENT_MANAGER" ? "bg-[#FAF5E6] text-[#8B7319]" : "text-gray-700 hover:bg-gray-50"
+              )}
+            >
+              <span className="flex items-center gap-1.5"><Building2 className="w-3.5 h-3.5 text-[#C9A227]" /> Dept Manager</span>
+              {user?.role === "DEPARTMENT_MANAGER" && <span className="text-[10px] text-[#8B7319]">Active</span>}
+            </button>
+
+            <button
+              onClick={() => {
+                const empUser = {
+                  id: "emp-003",
+                  name: "Rehab Waaziz",
+                  email: "rehab.waaziz@hotels-story.com",
+                  role: "EMPLOYEE",
+                  department: "Guest Relations",
+                  title: "Front Desk Agent",
+                  avatar: "https://images.unsplash.com/photo-1531123897727-8f129e1688ce?auto=format&fit=crop&w=256&q=80"
+                };
+                window.localStorage.setItem("story-user", JSON.stringify(empUser));
+                window.location.reload();
+              }}
+              className={cn(
+                "flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-semibold text-left transition-colors",
+                user?.role === "EMPLOYEE" ? "bg-[#FAF5E6] text-[#8B7319]" : "text-gray-700 hover:bg-gray-50"
+              )}
+            >
+              <span className="flex items-center gap-1.5"><User className="w-3.5 h-3.5 text-[#C9A227]" /> Employee</span>
+              {user?.role === "EMPLOYEE" && <span className="text-[10px] text-[#8B7319]">Active</span>}
+            </button>
+
+            <button
+              onClick={() => {
+                const adminUser = {
+                  id: "emp-admin-01",
+                  name: "Arthur Pendelton",
+                  email: "arthur.pendelton@hotels-story.com",
+                  role: "ADMINISTRATOR",
+                  department: "Engineering",
+                  title: "System Super Admin",
+                  avatar: "https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?auto=format&fit=crop&w=256&q=80"
+                };
+                window.localStorage.setItem("story-user", JSON.stringify(adminUser));
+                window.location.reload();
+              }}
+              className={cn(
+                "flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-semibold text-left transition-colors",
+                user?.role === "ADMINISTRATOR" ? "bg-[#FAF5E6] text-[#8B7319]" : "text-gray-700 hover:bg-gray-50"
+              )}
+            >
+              <span className="flex items-center gap-1.5"><Shield className="w-3.5 h-3.5 text-[#C9A227]" /> Super Admin</span>
+              {user?.role === "ADMINISTRATOR" && <span className="text-[10px] text-[#8B7319]">Active</span>}
+            </button>
+          </div>
+        </div>
+
+        {/* Profile Avatar */}
+        <div className="flex items-center gap-3">
+          <button
+            className="cursor-pointer transition-transform hover:scale-105"
+            onClick={() => navigate("/app/profile")}
+            aria-label="Profile"
+          >
+            <img
+              src={
+                user?.avatar ??
+                "https://lh3.googleusercontent.com/aida-public/AB6AXuDHFO63igm7KcY_DRols7mHYIREeY0brYeYeAoaDyQ_1gHscIg_619mJXGhyiSrK8VlizlfzL791hA8e9SwF61OasMUSndK-w6br2kK1-TXGCKlkoYJhNF8YD-RJlj1O8OInqBjvwm0PkIVyjMKJvjQ1r4dSRSnWuQLayq5Neg_ZE7g0Vax7cmMR_9_rxTDeb0tFiwd_H5tFZwGiTkkjD7ps-KTOvdBDTq5cBNKcRiR54Szr2Mj89PAIjcClf1lt_oylc8Z4egh31gE"
+              }
+              alt={user?.name ?? "User Avatar"}
+              className="w-9 h-9 rounded-full object-cover ring-2 ring-white border border-slate-200 shadow-2xs"
+            />
+          </button>
+        </div>
+      </div>
+    </header>
+  );
+}
+
+/* ─── Inner layout (needs context) ───────────────────────────── */
+function AppLayoutInner() {
+  const { user } = useAuth();
+  const location = useLocation();
+  const { isAiOpen, aiPrompt, openAi, closeAi } = useAiModal();
+  const [isMobileOpen, setIsMobileOpen] = useState(false);
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+
+  // Close mobile nav on route change
+  useEffect(() => { setIsMobileOpen(false); }, [location.pathname]);
+
+  // Cmd+K search shortcut
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === "k") {
+        e.preventDefault();
+        setIsSearchOpen((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, []);
+
+  return (
+    <div className="min-h-screen bg-[#F8F9FA] flex">
+      {/* ── Desktop sidebar ── */}
+      <aside className="hidden lg:flex lg:flex-col lg:fixed lg:inset-y-0 lg:left-0 lg:w-[200px] bg-white border-r border-gray-100 z-30 shadow-2xs">
+        <SidebarContent user={user} />
       </aside>
 
+      {/* ── Mobile sidebar overlay ── */}
       <AnimatePresence>
-        {isMobileNavOpen ? (
+        {isMobileOpen && (
           <div className="fixed inset-0 z-50 lg:hidden">
-            <motion.button
+            <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.25 }}
-              className="absolute inset-0 bg-navy/55 backdrop-blur-md"
-              aria-label="Close navigation"
-              onClick={() => setIsMobileNavOpen(false)}
+              className="absolute inset-0 bg-black/40 backdrop-blur-xs"
+              onClick={() => setIsMobileOpen(false)}
             />
             <motion.aside
-              initial={{ x: -24, opacity: 0 }}
-              animate={{ x: 0, opacity: 1 }}
-              exit={{ x: -24, opacity: 0 }}
-              transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-              className="absolute bottom-3 left-3 top-3 flex w-[min(22rem,calc(100vw-1.5rem))] flex-col rounded-[24px] border border-white/10 bg-[#101b31] p-4 shadow-[0_28px_90px_rgba(15,23,42,.38)]"
+              initial={{ x: -240 }}
+              animate={{ x: 0 }}
+              exit={{ x: -240 }}
+              transition={{ type: "spring", damping: 25, stiffness: 300 }}
+              className="absolute inset-y-0 left-0 w-[240px] bg-white border-r border-gray-100 z-10 flex flex-col shadow-xl"
             >
-              <button className="absolute right-4 top-4 grid size-9 place-items-center rounded-2xl border border-white/10 bg-white/10 text-white transition hover:bg-white/15" onClick={() => setIsMobileNavOpen(false)} aria-label="Close menu">
-                <X className="size-4" />
-              </button>
-              <SidebarContent onNavigate={() => setIsMobileNavOpen(false)} />
+              <SidebarContent user={user} onNavigate={() => setIsMobileOpen(false)} />
             </motion.aside>
           </div>
-        ) : null}
+        )}
       </AnimatePresence>
 
-      <div className="lg:pl-[312px]">
-        <header className="sticky top-0 z-20 border-b border-black/[0.06] bg-[#f6f7f9]/85 px-4 py-4 backdrop-blur-3xl shadow-[0_10px_40px_rgba(15,23,42,.05)] sm:px-6 lg:px-8">
-          <div className="mx-auto flex max-w-[1440px] items-center gap-3 lg:gap-4">
-            <button className="grid size-11 place-items-center rounded-2xl border border-black/[0.06] bg-white text-slate-700 shadow-sm transition hover:-translate-y-0.5 lg:hidden" onClick={() => setIsMobileNavOpen(true)} aria-label="Open navigation">
-              <Menu className="size-5" />
-            </button>
+      {/* ── Main content area ── */}
+      <div className="flex-1 lg:pl-[200px] flex flex-col min-w-0">
+        <TopHeader
+          onMenuClick={() => setIsMobileOpen(true)}
+          onSearchOpen={() => setIsSearchOpen(true)}
+          onAiOpen={() => openAi()}
+          user={user}
+        />
 
-            <div className="flex min-w-0 items-center gap-3 lg:min-w-[190px]">
-              <div className="hidden size-10 place-items-center rounded-2xl border border-black/[0.06] bg-white text-gold shadow-sm sm:grid">
-                <Building2 className="size-5" />
-              </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5 text-xs text-slate-500">
-                  <span className="hidden truncate sm:inline">The Azure Palace</span>
-                  <span className="hidden sm:inline">/</span>
-                  <AnimatePresence mode="wait">
-                    <motion.span
-                      key={currentPage(location.pathname)}
-                      initial={{ opacity: 0, y: -4 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: 4 }}
-                      transition={{ duration: 0.2 }}
-                      className="font-medium text-ink"
-                    >
-                      {currentPage(location.pathname)}
-                    </motion.span>
-                  </AnimatePresence>
-                </div>
-                <p className="truncate text-sm font-semibold text-ink">{user?.title}</p>
-              </div>
-            </div>
-
-            <label className="hidden h-11 flex-1 max-w-xl items-center gap-2 rounded-2xl border border-black/[0.06] bg-white px-4 shadow-[0_10px_30px_rgba(15,23,42,.06)] transition focus-within:shadow-[0_10px_30px_rgba(201,168,76,.18)] focus-within:ring-1 focus-within:ring-gold/40 md:flex">
-              <Search className="size-4 text-slate-500" />
-              <input className="w-full bg-transparent text-sm text-ink outline-none placeholder:text-slate-500" placeholder="Search employees, courses, news..." value={globalSearch} onChange={(event) => setGlobalSearch(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && globalSearch.trim()) navigate(`/app/employees?q=${encodeURIComponent(globalSearch.trim())}`); }} />
-              <span className="inline-flex items-center gap-1 rounded-lg bg-[#f1f3f6] px-2 py-1 text-[11px] font-semibold text-slate-500">
-                <Command className="size-3" />K
-              </span>
-            </label>
-
-            <div className="ml-auto flex items-center gap-2">
-              <motion.button
-                whileTap={{ scale: 0.9, rotate: theme === "dark" ? -25 : 25 }}
-                className="hidden size-11 place-items-center rounded-2xl border border-black/[0.06] bg-white text-slate-500 shadow-sm transition hover:-translate-y-0.5 hover:text-ink sm:grid"
-                onClick={toggleTheme}
-                aria-label="Toggle theme"
-              >
-                <AnimatePresence mode="wait" initial={false}>
-                  <motion.span
-                    key={theme}
-                    initial={{ opacity: 0, rotate: -90, scale: 0.6 }}
-                    animate={{ opacity: 1, rotate: 0, scale: 1 }}
-                    exit={{ opacity: 0, rotate: 90, scale: 0.6 }}
-                    transition={{ duration: 0.25 }}
-                    className="grid place-items-center"
-                  >
-                    {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
-                  </motion.span>
-                </AnimatePresence>
-              </motion.button>
-              <button className="relative grid size-11 place-items-center rounded-2xl border border-black/[0.06] bg-white text-ink shadow-sm transition hover:-translate-y-0.5" aria-label="Open notifications" onClick={() => navigate("/app/notifications")}>
-                <Bell className="size-4" />
-                <span className="absolute right-2.5 top-2.5 grid size-2 place-items-center">
-                  <span className="absolute inline-flex size-full animate-ping rounded-full bg-gold opacity-75" />
-                  <span className="relative size-2 rounded-full bg-gold ring-2 ring-white" />
-                </span>
-              </button>
-              <button className="hidden h-11 items-center gap-3 rounded-2xl border border-black/[0.06] bg-white px-3 text-left shadow-sm transition hover:-translate-y-0.5 sm:flex" onClick={() => navigate("/app/profile")}>
-                <img src={user?.avatar} alt="" className="size-8 rounded-full object-cover" />
-                <span className="min-w-0 max-w-[118px]">
-                  <span className="block truncate text-sm font-semibold text-ink">{user?.name}</span>
-                  <span className="block truncate text-xs text-muted-foreground">{user?.department}</span>
-                </span>
-              </button>
-              <Button
-                variant="secondary"
-                className="hidden h-11 whitespace-nowrap rounded-2xl bg-white transition hover:-translate-y-0.5 sm:inline-flex"
-                onClick={() => {
-                  logout();
-                  navigate("/login");
-                }}
-              >
-                <LogOut className="size-4" />
-                <span className="hidden xl:inline">Sign out</span>
-              </Button>
-            </div>
-          </div>
-        </header>
-
-        <motion.main
-          key={location.pathname}
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-          className="px-4 pb-24 pt-6 sm:px-6 lg:px-8 lg:pb-6"
-        >
+        <main className="flex-1 p-6 md:p-8 max-w-[1400px] w-full mx-auto">
           <Outlet />
-        </motion.main>
-
-        <nav className="fixed inset-x-3 bottom-3 z-40 grid grid-cols-5 rounded-[24px] border border-black/[0.06] bg-white/88 p-2 shadow-[0_18px_55px_rgba(15,23,42,.16)] backdrop-blur-3xl lg:hidden">
-          {mobilePrimaryItems.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.to === "/app"}
-              className={({ isActive }) =>
-                cn(
-                  "flex flex-col items-center justify-center gap-1 rounded-2xl px-2 py-2 text-[11px] font-semibold text-slate-500 transition-all duration-200 hover:text-slate-700 active:scale-95",
-                  isActive && "bg-gold text-navy shadow-[0_10px_24px_rgba(201,168,76,.18)]"
-                )
-              }
-            >
-              <item.icon className="size-4" />
-              <span className="max-w-full truncate">{item.label}</span>
-            </NavLink>
-          ))}
-        </nav>
+        </main>
       </div>
+
+      {/* Modals */}
+      <AiAssistantModal
+        isOpen={isAiOpen}
+        onClose={closeAi}
+        initialPrompt={aiPrompt}
+      />
+      <GlobalSearchModal isOpen={isSearchOpen} onClose={() => setIsSearchOpen(false)} />
     </div>
+  );
+}
+
+/* ─── Root layout ──────────────────────────────────────────────── */
+export function AppLayout() {
+  return (
+    <AiModalProvider>
+      <AppLayoutInner />
+    </AiModalProvider>
   );
 }

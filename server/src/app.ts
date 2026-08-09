@@ -5,8 +5,12 @@ import morgan from "morgan";
 import { env } from "./config/env.js";
 import { authenticate } from "./middlewares/auth.js";
 import { errorHandler, notFound } from "./middlewares/error.js";
+import { rateLimiter } from "./middlewares/rateLimiter.js";
 import { authRoutes } from "./routes/authRoutes.js";
 import { moduleRoutes } from "./routes/moduleRoutes.js";
+import { aiRoutes } from "./routes/aiRoutes.js";
+import { aiAnalyticsRoutes } from "./routes/aiAnalytics.routes.js";
+import { featureRoutes } from "./routes/feature.routes.js";
 
 type CreateAppOptions = {
   configureStatic?: (app: express.Express) => void;
@@ -16,17 +20,23 @@ export const createApp = ({ configureStatic }: CreateAppOptions = {}) => {
   const app = express();
 
   app.use(helmet());
-  app.use(cors({ origin: env.CLIENT_ORIGIN, credentials: true }));
-  app.use(express.json({ limit: "1mb" }));
+  app.use(cors({ origin: env.CLIENT_ORIGIN || "*", credentials: true }));
+  app.use(express.json({ limit: "5mb" }));
   app.use(morgan(env.NODE_ENV === "production" ? "combined" : "dev"));
+  app.use(rateLimiter(200, 15 * 60 * 1000));
 
   app.get("/health", (_req, res) => {
-    res.json({ status: "ok", service: "story-connect-api" });
+    res.json({ status: "ok", service: "story-connect-api", timestamp: new Date().toISOString() });
   });
 
   app.use("/api/auth", authRoutes);
+  app.use("/api/ai/conversations", aiRoutes);
+  app.use("/api/admin/ai/analytics", aiAnalyticsRoutes);
+  app.use("/api", featureRoutes);
   app.use("/api", authenticate, moduleRoutes);
+
   configureStatic?.(app);
+
   app.use(notFound);
   app.use(errorHandler);
 
