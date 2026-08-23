@@ -1,4 +1,5 @@
 import React from "react";
+import { createPortal } from "react-dom";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Bot, X, Copy, Check, Sparkles } from "lucide-react";
@@ -37,8 +38,8 @@ export const AIResultModal: React.FC<AIResultModalProps> = ({
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in duration-200">
+  return createPortal(
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 backdrop-blur-md p-4 animate-in fade-in duration-200">
       <div className="relative w-full max-w-2xl bg-white rounded-3xl shadow-2xl border border-gray-100 overflow-hidden flex flex-col max-h-[85vh]">
         {/* Top Gold Accent Bar */}
         <div className="h-1.5 bg-gradient-to-r from-[#C9A227] via-[#E5BE44] to-[#6B5B1E]" />
@@ -127,6 +128,7 @@ export const AIResultModal: React.FC<AIResultModalProps> = ({
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

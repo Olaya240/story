@@ -13,15 +13,17 @@ const DEMO_CONVERSATIONS = [
 ];
 
 export const aiService = {
-  async chat(message: string): Promise<AgentResponse> {
+  async chat(message: string, action: string = "chat", conversationId?: string): Promise<AgentResponse> {
     try {
-      const response = await aiClient.post<AgentResponse>("/chat", { message });
+      const response = await api.post<AgentResponse>("/ai/query", { prompt: message, action, conversationId });
       return response.data;
     } catch (error: any) {
-      if (error.response?.status === 504) throw new Error("The AI model took too long to respond (timeout). Please try again.");
-      if (error.response?.status === 503) throw new Error("The AI backend service is offline. Please ensure Ollama & FastAPI service are running.");
-      if (error.code === "ECONNABORTED" || error.message?.includes("timeout")) throw new Error("Request timed out waiting for local AI inference.");
-      throw new Error(error.response?.data?.detail || "Failed to get AI response. Please check connection.");
+      try {
+        const response = await aiClient.post<AgentResponse>("/chat", { message });
+        return response.data;
+      } catch {
+        throw new Error(error.response?.data?.detail || error.message || "Failed to get AI response. Please check connection.");
+      }
     }
   },
 

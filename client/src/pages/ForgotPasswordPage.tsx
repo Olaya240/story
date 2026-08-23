@@ -255,15 +255,15 @@ function StepEmail({ onNext }: { onNext: () => void }) {
 
 /* ─── Step 2: OTP Verification ───────────────────────────────────── */
 function StepVerify({ onBack, onNext }: { onBack: () => void; onNext: () => void }) {
-  const refs = Array.from({ length: 6 }, () => useRef<HTMLInputElement>(null));
+  const refs = useRef<Array<HTMLInputElement | null>>([]);
   const [loading, setLoading] = useState(false);
   const [resent,  setResent]  = useState(false);
 
   const handleInput = (i: number, val: string) => {
-    if (val.length === 1 && i < 5) refs[i + 1]?.current?.focus();
+    if (val.length === 1 && i < 5) refs.current[i + 1]?.focus();
   };
   const handleKeyDown = (i: number, e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Backspace" && !e.currentTarget.value && i > 0) refs[i - 1]?.current?.focus();
+    if (e.key === "Backspace" && !e.currentTarget.value && i > 0) refs.current[i - 1]?.focus();
   };
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -297,10 +297,10 @@ function StepVerify({ onBack, onNext }: { onBack: () => void; onNext: () => void
 
       <form className="space-y-5" onSubmit={handleSubmit}>
         <div className="flex justify-between gap-2">
-          {refs.map((ref, i) => (
+          {Array.from({ length: 6 }, (_, i) => (
             <input
               key={i}
-              ref={ref}
+              ref={(element) => { refs.current[i] = element; }}
               type="text"
               inputMode="numeric"
               maxLength={1}

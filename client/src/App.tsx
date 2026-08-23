@@ -24,10 +24,14 @@ import ProfilePage from "@/pages/ProfilePage";
 import RecognitionPage from "@/pages/RecognitionPage";
 import SettingsPage from "@/pages/SettingsPage";
 import SurveysPage from "@/pages/SurveysPage";
+import SurveyDetailsPage from "@/pages/SurveyDetailsPage";
 import TrainingPage from "@/pages/TrainingPage";
 import CourseDetailPage from "@/pages/CourseDetailPage";
 import RegisterPage from "@/pages/RegisterPage";
 import ForgotPasswordPage from "@/pages/ForgotPasswordPage";
+import GoalsPage from "@/pages/GoalsPage";
+import PerformancePage from "@/pages/PerformancePage";
+import KnowledgeBasePage from "@/pages/KnowledgeBasePage";
 
 function ProtectedRoute() {
   const { isAuthenticated } = useAuth();
@@ -121,7 +125,7 @@ export default function App() {
 
         {/* Learning & Training */}
         <Route path="training" element={<TrainingPage />} />
-        <Route path="training/mastering-vip" element={<CourseDetailPage />} />
+        <Route path="training/mastering-vip" element={<Navigate to="/app/training" replace />} />
         <Route path="training/:id" element={<CourseDetailPage />} />
 
         {/* Career Development */}
@@ -134,18 +138,30 @@ export default function App() {
           }
         />
 
+        {/* Career & Performance Module */}
+        <Route
+          path="performance"
+          element={
+            <RoleGuard allowedRoles={["EMPLOYEE", "DEPARTMENT_MANAGER", "HR_MANAGER", "ADMINISTRATOR"]}>
+              <PerformancePage />
+            </RoleGuard>
+          }
+        />
+
         {/* AI Assistant */}
         <Route path="ai-assistant" element={<AiAssistantPage />} />
+        <Route path="knowledge" element={<KnowledgeBasePage />} />
 
         {/* Surveys */}
         <Route
           path="surveys"
           element={
-            <RoleGuard allowedRoles={["ADMINISTRATOR", "HR_MANAGER", "EMPLOYEE"]}>
+            <RoleGuard allowedRoles={["ADMINISTRATOR", "HR_MANAGER", "DEPARTMENT_MANAGER", "EMPLOYEE"]}>
               <SurveysPage />
             </RoleGuard>
           }
         />
+        <Route path="surveys/:id" element={<SurveyDetailsPage />} />
 
         {/* Enterprise Analytics */}
         <Route
@@ -181,6 +197,7 @@ export default function App() {
         <Route path="notifications" element={<NotificationsPage />} />
         <Route path="profile" element={<ProfilePage />} />
         <Route path="help" element={<HelpCenterPage />} />
+        <Route path="goals" element={<RoleGuard allowedRoles={["EMPLOYEE", "DEPARTMENT_MANAGER", "HR_MANAGER", "ADMINISTRATOR"]}><GoalsPage /></RoleGuard>} />
       </Route>
 
       <Route path="*" element={<NotFoundPage />} />

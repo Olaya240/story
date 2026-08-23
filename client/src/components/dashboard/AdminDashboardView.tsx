@@ -1,26 +1,72 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   Activity,
   AlertTriangle,
+  Award,
+  BookOpen,
   Bot,
   CheckCircle2,
   Database,
-  Download,
-  Key,
+  GraduationCap,
   Layers,
   Radio,
-  Server,
+  RefreshCw,
   ShieldAlert,
   ShieldCheck,
   Sliders,
-  Terminal,
+  Sparkles,
   TrendingUp,
   UserCheck,
   Users,
-  Zap,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
+import { api, fetcher } from "@/services/api";
+import { toast } from "sonner";
+
+interface AdminDashboardResponse {
+  summary: {
+    totalUsers: number;
+    totalEmployees: number;
+    activeEmployees: number;
+    totalDepartments: number;
+  };
+  learning: {
+    totalCourses: number;
+    activeEnrollments: number;
+    completedEnrollments: number;
+    certificatesIssued: number;
+  };
+  recognition: {
+    totalRecognitions: number;
+    totalPointsAwarded: number;
+  };
+  surveys: {
+    totalSurveys: number;
+    totalResponses: number;
+  };
+  performance: {
+    activeGoals: number;
+    pendingReviews: number;
+    promotionsCount: number;
+  };
+  ai: {
+    model: string;
+    loggedRequests: number;
+    totalConversations: number;
+    totalMessages: number;
+    averageResponseTimeMs: number | null;
+  };
+  auditLogs: Array<{
+    id: string;
+    action: string;
+    resource: string;
+    details: string | null;
+    actor: string | null;
+    createdAt: string;
+  }>;
+}
 
 export function AdminDashboardView() {
   const { user } = useAuth();
@@ -28,15 +74,81 @@ export function AdminDashboardView() {
   const [broadcastMessage, setBroadcastMessage] = useState("");
   const [isBroadcastSent, setIsBroadcastSent] = useState(false);
 
-  const handleSendBroadcast = (e: React.FormEvent) => {
+  const {
+    data: dashboardData,
+    isLoading,
+    isError,
+    error,
+    refetch,
+    isFetching,
+  } = useQuery({
+    queryKey: ["admin-dashboard"],
+    queryFn: () => fetcher<AdminDashboardResponse>("/dashboard/admin"),
+  });
+
+  const handleSendBroadcast = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!broadcastMessage.trim()) return;
-    setIsBroadcastSent(true);
-    setTimeout(() => {
-      setBroadcastMessage("");
-      setIsBroadcastSent(false);
-    }, 3000);
+    try {
+      await api.post("/news", {
+        title: "System Broadcast",
+        content: broadcastMessage,
+        category: "Announcement",
+      });
+      setIsBroadcastSent(true);
+      toast.success("Broadcast dispatched to all users!");
+      setTimeout(() => {
+        setBroadcastMessage("");
+        setIsBroadcastSent(false);
+      }, 3000);
+    } catch {
+      toast.error("Failed to send broadcast");
+    }
   };
+
+  if (isLoading) {
+    return (
+      <div className="max-w-[1280px] mx-auto space-y-6 pb-12 animate-pulse">
+        <div className="h-44 bg-gray-200 dark:bg-gray-800 rounded-3xl" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="h-28 bg-gray-200 dark:bg-gray-800 rounded-2xl" />
+          ))}
+        </div>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div className="lg:col-span-6 h-64 bg-gray-200 dark:bg-gray-800 rounded-2xl" />
+          <div className="lg:col-span-6 h-64 bg-gray-200 dark:bg-gray-800 rounded-2xl" />
+        </div>
+      </div>
+    );
+  }
+
+  if (isError || !dashboardData) {
+    return (
+      <div className="max-w-[1280px] mx-auto py-12">
+        <div className="bg-rose-50 border border-rose-200 text-rose-800 rounded-2xl p-6 text-center space-y-3">
+          <AlertTriangle className="w-8 h-8 text-rose-600 mx-auto" />
+          <h2 className="text-lg font-bold">Failed to load Administrator Dashboard</h2>
+          <p className="text-xs text-rose-600">
+            {error instanceof Error ? error.message : "Unable to fetch verified system telemetry."}
+          </p>
+          <button
+            onClick={() => refetch()}
+            className="inline-flex items-center gap-1.5 px-4 py-2 bg-rose-600 text-white rounded-xl text-xs font-semibold hover:bg-rose-700 transition-colors"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            Retry
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const { summary, learning, recognition, surveys, performance, ai, auditLogs } = dashboardData;
+  const activePercent =
+    summary.totalEmployees > 0
+      ? Math.round((summary.activeEmployees / summary.totalEmployees) * 100)
+      : 0;
 
   return (
     <div className="max-w-[1280px] mx-auto space-y-6 pb-12">
@@ -48,33 +160,39 @@ export function AdminDashboardView() {
               <ShieldCheck className="w-3.5 h-3.5" />
               Super Admin Control Center
             </span>
+            {isFetching && (
+              <span className="text-[10px] text-gray-400 flex items-center gap-1">
+                <RefreshCw className="w-3 h-3 animate-spin text-[#C9A227]" />
+                Refreshing...
+              </span>
+            )}
           </div>
           <h1 className="text-3xl font-extrabold tracking-tight">
-            System Administration, {user?.name?.split(" ")[0] ?? "Arthur"}
+            System Administration, {user?.name?.split(" ")[0] ?? "Admin"}
           </h1>
           <p className="text-sm text-gray-400 mt-1 max-w-xl">
-            Global governance, RBAC role management, platform analytics, and infrastructure security logs.
+            Live database aggregates, RBAC governance, module telemetry, and audit event logs.
           </p>
         </div>
 
         <div className="flex items-center gap-3 shrink-0">
           <button
-            onClick={() => navigate("/app/admin")}
+            onClick={() => navigate("/app/admin/departments")}
             className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#C9A227] hover:bg-[#b08e20] text-gray-950 font-bold text-xs transition-all shadow-md"
           >
             <Sliders className="w-4 h-4" />
-            System Control Panel
+            Manage Departments
           </button>
           <button
-            onClick={() => navigate("/app/settings")}
+            onClick={() => navigate("/app/admin/roles")}
             className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white border border-white/10 font-semibold text-xs transition-all"
           >
-            Platform Settings
+            RBAC Roles
           </button>
         </div>
       </div>
 
-      {/* 4 Super Admin Core KPI Cards */}
+      {/* 4 Super Admin Core KPI Cards — 100% Database-Backed */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Total Users */}
         <div className="bg-white rounded-2xl border border-gray-100 p-5 shadow-2xs">
@@ -84,11 +202,8 @@ export function AdminDashboardView() {
               <Users className="w-4 h-4" />
             </div>
           </div>
-          <p className="text-3xl font-extrabold text-gray-900">1,248</p>
-          <p className="mt-1 text-xs text-emerald-600 font-medium flex items-center gap-1">
-            <TrendingUp className="w-3.5 h-3.5" />
-            +4.2% this month
-          </p>
+          <p className="text-3xl font-extrabold text-gray-900">{summary.totalUsers.toLocaleString()}</p>
+          <p className="mt-1 text-xs text-gray-500 font-medium">System authentication accounts</p>
         </div>
 
         {/* Total Departments */}
@@ -99,8 +214,8 @@ export function AdminDashboardView() {
               <Layers className="w-4 h-4" />
             </div>
           </div>
-          <p className="text-3xl font-extrabold text-gray-900">8</p>
-          <p className="mt-1 text-xs text-gray-400">Across 12 luxury properties</p>
+          <p className="text-3xl font-extrabold text-gray-900">{summary.totalDepartments.toLocaleString()}</p>
+          <p className="mt-1 text-xs text-gray-500 font-medium">Configured organizational units</p>
         </div>
 
         {/* Total Employees */}
@@ -111,96 +226,114 @@ export function AdminDashboardView() {
               <UserCheck className="w-4 h-4" />
             </div>
           </div>
-          <p className="text-3xl font-extrabold text-gray-900">1,482</p>
-          <p className="mt-1 text-xs text-emerald-600 font-medium">+14 new this week</p>
+          <p className="text-3xl font-extrabold text-gray-900">{summary.totalEmployees.toLocaleString()}</p>
+          <p className="mt-1 text-xs text-gray-500 font-medium">Total registered personnel</p>
         </div>
 
-        {/* Active Users */}
+        {/* Active Employees */}
         <div className="bg-white rounded-2xl border border-gray-100 p-5 shadow-2xs">
           <div className="flex items-center justify-between mb-3">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400">Active Users</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400">Active Employees</span>
             <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
               <Activity className="w-4 h-4" />
             </div>
           </div>
-          <p className="text-3xl font-extrabold text-gray-900">1,120</p>
-          <p className="mt-1 text-xs text-emerald-600 font-medium">89.7% active engagement</p>
+          <p className="text-3xl font-extrabold text-gray-900">{summary.activeEmployees.toLocaleString()}</p>
+          <p className="mt-1 text-xs text-emerald-600 font-medium">{activePercent}% active workforce</p>
         </div>
       </div>
 
-      {/* Infrastructure Health & AI Statistics */}
+      {/* Module Operations & AI Telemetry */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* System Health */}
+        {/* Module Operations Overview */}
         <div className="lg:col-span-6 bg-white rounded-2xl p-6 border border-gray-100 shadow-2xs space-y-4">
           <div className="flex items-center justify-between border-b border-gray-100 pb-3">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center">
-                <Server className="w-4 h-4" />
+              <div className="w-8 h-8 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center">
+                <Database className="w-4 h-4" />
               </div>
-              <h3 className="font-bold text-gray-900 text-base">System Infrastructure Health</h3>
+              <h3 className="font-bold text-gray-900 text-base">Module Operations Overview</h3>
             </div>
             <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold uppercase">
-              Operational 99.98%
+              Database Synced
             </span>
           </div>
 
           <div className="space-y-3">
             <div className="flex items-center justify-between p-3 rounded-xl bg-gray-50 text-xs">
               <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                <span className="font-semibold text-gray-800">API Gateway Response Time</span>
+                <GraduationCap className="w-4 h-4 text-[#C9A227]" />
+                <span className="font-semibold text-gray-800">Training & LMS</span>
               </div>
-              <span className="font-mono font-bold text-gray-900">42 ms</span>
+              <span className="font-mono font-bold text-gray-900">
+                {learning.totalCourses} courses • {learning.activeEnrollments} active • {learning.completedEnrollments} completed
+              </span>
             </div>
 
             <div className="flex items-center justify-between p-3 rounded-xl bg-gray-50 text-xs">
               <div className="flex items-center gap-2">
-                <Database className="w-4 h-4 text-emerald-500" />
-                <span className="font-semibold text-gray-800">PostgreSQL Connection Pool</span>
+                <Award className="w-4 h-4 text-amber-500" />
+                <span className="font-semibold text-gray-800">Peer Recognitions</span>
               </div>
-              <span className="font-mono font-bold text-gray-900">18 / 100 active</span>
+              <span className="font-mono font-bold text-gray-900">
+                {recognition.totalRecognitions} recognitions • {recognition.totalPointsAwarded.toLocaleString()} pts
+              </span>
             </div>
 
             <div className="flex items-center justify-between p-3 rounded-xl bg-gray-50 text-xs">
               <div className="flex items-center gap-2">
-                <Zap className="w-4 h-4 text-amber-500" />
-                <span className="font-semibold text-gray-800">Workday HRIS Sync Status</span>
+                <BookOpen className="w-4 h-4 text-indigo-500" />
+                <span className="font-semibold text-gray-800">Surveys & Feedback</span>
               </div>
-              <span className="font-mono font-bold text-emerald-600">Synced 12m ago</span>
+              <span className="font-mono font-bold text-gray-900">
+                {surveys.totalSurveys} surveys • {surveys.totalResponses} responses
+              </span>
+            </div>
+
+            <div className="flex items-center justify-between p-3 rounded-xl bg-gray-50 text-xs">
+              <div className="flex items-center gap-2">
+                <TrendingUp className="w-4 h-4 text-emerald-500" />
+                <span className="font-semibold text-gray-800">Performance & Goals</span>
+              </div>
+              <span className="font-mono font-bold text-gray-900">
+                {performance.activeGoals} active goals • {performance.pendingReviews} pending reviews
+              </span>
             </div>
           </div>
         </div>
 
-        {/* AI Usage Statistics */}
+        {/* AI System Telemetry */}
         <div className="lg:col-span-6 bg-white rounded-2xl p-6 border border-gray-100 shadow-2xs space-y-4">
           <div className="flex items-center justify-between border-b border-gray-100 pb-3">
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center">
                 <Bot className="w-4 h-4" />
               </div>
-              <h3 className="font-bold text-gray-900 text-base">AI Assistant Statistics</h3>
+              <h3 className="font-bold text-gray-900 text-base">AI Assistant Telemetry</h3>
             </div>
             <span className="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 text-[10px] font-extrabold uppercase">
-              Model: GPT-4o-Mini
+              Model: {ai.model}
             </span>
           </div>
 
           <div className="grid grid-cols-2 gap-3 text-xs">
             <div className="p-3.5 rounded-xl border border-gray-100 bg-gray-50/50">
-              <p className="text-gray-400 font-medium">Daily Tokens</p>
-              <p className="text-xl font-bold text-gray-900 mt-1">142,850</p>
+              <p className="text-gray-400 font-medium">Logged AI Requests</p>
+              <p className="text-xl font-bold text-gray-900 mt-1">{ai.loggedRequests.toLocaleString()}</p>
             </div>
             <div className="p-3.5 rounded-xl border border-gray-100 bg-gray-50/50">
-              <p className="text-gray-400 font-medium">Query Volume</p>
-              <p className="text-xl font-bold text-gray-900 mt-1">842 prompts</p>
+              <p className="text-gray-400 font-medium">Total Conversations</p>
+              <p className="text-xl font-bold text-gray-900 mt-1">{ai.totalConversations.toLocaleString()}</p>
             </div>
             <div className="p-3.5 rounded-xl border border-gray-100 bg-gray-50/50">
-              <p className="text-gray-400 font-medium">Avg Latency</p>
-              <p className="text-xl font-bold text-gray-900 mt-1">320 ms</p>
+              <p className="text-gray-400 font-medium">Total Chat Messages</p>
+              <p className="text-xl font-bold text-gray-900 mt-1">{ai.totalMessages.toLocaleString()}</p>
             </div>
             <div className="p-3.5 rounded-xl border border-gray-100 bg-gray-50/50">
-              <p className="text-gray-400 font-medium">Active Assistant Sessions</p>
-              <p className="text-xl font-bold text-gray-900 mt-1">68 users</p>
+              <p className="text-gray-400 font-medium">Average Response Latency</p>
+              <p className="text-xl font-bold text-gray-900 mt-1">
+                {ai.averageResponseTimeMs !== null ? `${ai.averageResponseTimeMs} ms` : "No latency data"}
+              </p>
             </div>
           </div>
         </div>
@@ -208,7 +341,7 @@ export function AdminDashboardView() {
 
       {/* Security Alerts & Global Broadcast */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Live Security Alerts */}
+        {/* Live Security & Audit Logs */}
         <div className="lg:col-span-7 bg-[#1A1D20] text-white rounded-2xl p-6 shadow-xl space-y-4">
           <div className="flex items-center justify-between border-b border-white/10 pb-3">
             <div className="flex items-center gap-2.5">
@@ -221,35 +354,44 @@ export function AdminDashboardView() {
               </div>
             </div>
             <button
-              onClick={() => navigate("/app/admin")}
+              onClick={() => navigate("/app/admin/roles")}
               className="text-xs font-semibold text-[#C9A227] hover:underline"
             >
-              Full Console →
+              RBAC Console →
             </button>
           </div>
 
           <div className="space-y-2.5 font-mono text-xs">
-            <div className="bg-white/5 rounded-xl p-3 flex items-center gap-3 border border-white/5">
-              <span className="text-gray-400 text-[10px]">14:22:10</span>
-              <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-bold text-[9px]">
-                [SUCCESS]
-              </span>
-              <span className="text-gray-200 text-[11px]">User @arthur_admin updated brand gold color</span>
-            </div>
-            <div className="bg-white/5 rounded-xl p-3 flex items-center gap-3 border border-white/5">
-              <span className="text-gray-400 text-[10px]">14:15:45</span>
-              <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-bold text-[9px]">
-                [SUCCESS]
-              </span>
-              <span className="text-gray-200 text-[11px]">Workday HRIS auto-sync completed (14 records)</span>
-            </div>
-            <div className="bg-white/5 rounded-xl p-3 flex items-center gap-3 border border-white/5">
-              <span className="text-gray-400 text-[10px]">13:58:02</span>
-              <span className="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-400 font-bold text-[9px]">
-                [ALERT]
-              </span>
-              <span className="text-gray-200 text-[11px]">Throttled 3 invalid logins from 192.168.1.104</span>
-            </div>
+            {auditLogs.slice(0, 5).map((log) => (
+              <div key={log.id} className="bg-white/5 rounded-xl p-3 flex items-center justify-between gap-3 border border-white/5">
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="text-gray-400 text-[10px] shrink-0">
+                    {new Date(log.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+                  </span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded font-bold text-[9px] shrink-0 ${
+                      log.action?.includes("DELETE") || log.action?.includes("FAIL")
+                        ? "bg-rose-500/20 text-rose-400"
+                        : "bg-emerald-500/20 text-emerald-400"
+                    }`}
+                  >
+                    [{log.action?.includes("DELETE") || log.action?.includes("FAIL") ? "ALERT" : "EVENT"}]
+                  </span>
+                  <span className="text-gray-200 text-[11px] truncate">
+                    {log.action} {log.resource ? `• ${log.resource}` : ""}{" "}
+                    {log.actor ? `by ${log.actor}` : ""}
+                  </span>
+                </div>
+                {log.details && (
+                  <span className="text-[10px] text-gray-400 truncate max-w-[120px] shrink-0 hidden sm:inline">
+                    {log.details}
+                  </span>
+                )}
+              </div>
+            ))}
+            {auditLogs.length === 0 && (
+              <div className="text-center text-gray-500 py-6 text-xs">No audit events recorded yet</div>
+            )}
           </div>
         </div>
 
@@ -282,7 +424,7 @@ export function AdminDashboardView() {
             </button>
             {isBroadcastSent && (
               <p className="text-xs font-semibold text-emerald-600 text-center animate-fade-in">
-                ✓ Global broadcast dispatched to 1,482 users!
+                ✓ Global broadcast dispatched to all users!
               </p>
             )}
           </form>
@@ -291,3 +433,4 @@ export function AdminDashboardView() {
     </div>
   );
 }
+

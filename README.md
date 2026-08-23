@@ -112,7 +112,7 @@ Default Password for all accounts: `StoryConnect2026!`
 
 | Role | Email | Name |
 | :--- | :--- | :--- |
-| **Super Admin** | `admin@hotels-story.com` | System Administrator |
+| **Super Admin** | `arthur.pendelton@hotels-story.com` | Arthur Pendelton |
 | **Department Manager** | `redoine.elfakir@hotels-story.com` | Redoine El Fakir |
 | **Finance Employee** | `alae.chebir@hotels-story.com` | Alae Chebir |
 | **Guest Relations** | `rehab.waaziz@hotels-story.com` | Rehab Waaziz |

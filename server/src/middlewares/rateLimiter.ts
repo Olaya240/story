@@ -1,8 +1,8 @@
 import type { Request, Response, NextFunction } from "express";
 
-const requestCounts = new Map<string, { count: number; resetTime: number }>();
+const createLimiter = (maxRequests = 1000, windowMs = 15 * 60 * 1000, message = "Too many requests, please try again later.") => {
+  const requestCounts = new Map<string, { count: number; resetTime: number }>();
 
-export const rateLimiter = (maxRequests = 100, windowMs = 15 * 60 * 1000) => {
   return (req: Request, res: Response, next: NextFunction) => {
     const ip = req.ip || req.socket.remoteAddress || "127.0.0.1";
     const now = Date.now();
@@ -14,12 +14,20 @@ export const rateLimiter = (maxRequests = 100, windowMs = 15 * 60 * 1000) => {
     }
 
     if (record.count >= maxRequests) {
-      return res.status(429).json({
-        message: "Too many requests from this IP, please try again after 15 minutes."
-      });
+      return res.status(429).json({ message });
     }
 
     record.count += 1;
     next();
   };
 };
+
+export const rateLimiter = (maxRequests = 1000, windowMs = 15 * 60 * 1000) =>
+  createLimiter(maxRequests, windowMs, "Too many requests from this IP, please try again after 15 minutes.");
+
+export const authRateLimiter = createLimiter(
+  30,
+  15 * 60 * 1000,
+  "Too many authentication attempts from this IP, please try again after 15 minutes."
+);
+

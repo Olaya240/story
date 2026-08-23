@@ -21,9 +21,12 @@ import {
   Moon,
   Users,
   Crown,
+  CheckCircle2,
   Building2,
   User,
   Shield,
+  TrendingUp,
+  Library,
 } from "lucide-react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
@@ -41,7 +44,9 @@ const navItems = [
   { label: "Recognition",  to: "/app/recognition",  icon: Award },
   { label: "Training",     to: "/app/training",     icon: GraduationCap },
   { label: "Career",        to: "/app/career",        icon: BriefcaseBusiness },
+  { label: "Performance",   to: "/app/performance",   icon: TrendingUp },
   { label: "AI Assistant",  to: "/app/ai-assistant",  icon: Bot },
+  { label: "Knowledge",     to: "/app/knowledge",     icon: Library },
   { label: "Surveys",       to: "/app/surveys",       icon: BookOpen },
   { label: "Analytics",     to: "/app/analytics",     icon: ChartBar },
 ];
@@ -60,13 +65,13 @@ function getSearchPlaceholder(pathname: string) {
 /* ─── Sidebar logo ─────────────────────────────────────────────── */
 function SidebarLogo() {
   return (
-    <div className="flex items-center gap-2.5 px-5 py-5 border-b border-gray-100">
-      <div className="w-8 h-8 rounded-lg bg-[#C9A227] flex items-center justify-center shrink-0 shadow-sm">
-        <span className="text-white font-bold text-sm leading-none">S</span>
+    <div className="flex items-center gap-3 px-5 py-5 border-b border-black/[0.07] dark:border-white/[0.10]">
+      <div className="w-8 h-8 rounded-full bg-[#C9A227] flex items-center justify-center shrink-0 shadow-[0_8px_20px_rgba(201,162,39,.28)]">
+        <span className="text-[#201c10] font-semibold text-sm leading-none">S</span>
       </div>
       <div className="min-w-0">
-        <p className="text-sm font-bold text-gray-900 leading-tight">Story Connect</p>
-        <p className="text-[10px] text-gray-400 leading-tight tracking-wide font-medium">Luxury Enterprise</p>
+        <p className="story-brand-name text-sm font-semibold tracking-[-0.03em] leading-tight">Story Connect</p>
+        <p className="text-[10px] text-gray-400 dark:text-gray-500 leading-tight tracking-[0.12em] uppercase font-medium">Hospitality OS</p>
       </div>
     </div>
   );
@@ -82,11 +87,11 @@ function SideNavLink({ item, onClick }: { item: typeof navItems[0]; onClick?: ()
       onClick={onClick}
       className={({ isActive }) =>
         cn(
-          "flex items-center gap-3 px-5 py-2.5 text-sm transition-colors duration-150 relative",
+          "flex items-center gap-3 mx-3 px-3 py-2.5 rounded-xl text-sm transition-all duration-200 relative",
           "border-l-[3px]",
           isActive
-            ? "border-l-[#C9A227] bg-[rgba(201,162,39,0.08)] text-[#C9A227] font-semibold"
-            : "border-l-transparent text-gray-500 hover:bg-gray-50 hover:text-gray-800 font-medium"
+            ? "border-l-0 bg-[rgba(201,162,39,0.10)] text-[#C9A227] font-semibold dark:text-[#e5be44]"
+            : "border-l-0 text-gray-500 dark:text-gray-400 hover:bg-black/[0.045] dark:hover:bg-white/[0.08] hover:text-gray-800 dark:hover:text-white font-medium"
         )
       }
     >
@@ -137,14 +142,16 @@ function getRoleNavItems(role?: string) {
     case "ADMINISTRATOR":
       return [
         { label: "Dashboard",       to: "/app",              icon: LayoutDashboard, exact: true },
-        { label: "Users",           to: "/app/employees",    icon: Users },
-        { label: "Roles",           to: "/app/roles",        icon: ShieldCheck },
+        { label: "Employees",       to: "/app/employees",    icon: Users },
         { label: "Departments",     to: "/app/departments",  icon: Layers },
+        { label: "Users",           to: "/app/roles",        icon: ShieldCheck },
+        { label: "Training",        to: "/app/training",     icon: GraduationCap },
+        { label: "Surveys",         to: "/app/surveys",      icon: BookOpen },
+        { label: "Recognition",     to: "/app/recognition",  icon: Award },
+        { label: "AI Assistant",    to: "/app/ai-assistant", icon: Bot },
         { label: "Analytics",       to: "/app/analytics",    icon: ChartBar },
-        { label: "AI Analytics",    to: "/app/ai-analytics", icon: Bot },
-        { label: "AI Settings",     to: "/app/ai-settings",  icon: Bot },
-        { label: "System Settings", to: "/app/settings",     icon: Settings },
         { label: "Audit Logs",      to: "/app/audit-logs",   icon: ShieldAlert },
+        { label: "Settings",        to: "/app/settings",     icon: Settings },
         { label: "Notifications",   to: "/app/notifications",icon: Bell },
       ];
     case "HR_MANAGER":
@@ -165,6 +172,7 @@ function getRoleNavItems(role?: string) {
       return [
         { label: "Dashboard",       to: "/app",              icon: LayoutDashboard, exact: true },
         { label: "My Team",         to: "/app/employees",    icon: Users },
+        { label: "Goals",           to: "/app/goals",        icon: CheckCircle2 },
         { label: "Training",        to: "/app/training",     icon: GraduationCap },
         { label: "Recognition",     to: "/app/recognition",  icon: Award },
         { label: "Career",          to: "/app/career",       icon: BriefcaseBusiness },
@@ -179,6 +187,7 @@ function getRoleNavItems(role?: string) {
         { label: "My Profile",      to: "/app/profile",      icon: Users },
         { label: "My Trainings",    to: "/app/training",     icon: GraduationCap },
         { label: "Career",           to: "/app/career",       icon: BriefcaseBusiness },
+        { label: "My Goals",        to: "/app/goals",        icon: CheckCircle2 },
         { label: "News",            to: "/app/news",         icon: Newspaper },
         { label: "Recognition",     to: "/app/recognition",  icon: Award },
         { label: "Surveys",          to: "/app/surveys",      icon: BookOpen },
@@ -219,7 +228,7 @@ function TopHeader({ onMenuClick, onSearchOpen, onAiOpen, user }: {
   const { theme, toggleTheme } = useTheme();
 
   return (
-    <header className="sticky top-0 z-20 bg-background/80 backdrop-blur-md border-b border-border h-16 flex items-center px-6 md:px-10 justify-between gap-4">
+    <header className="app-topbar sticky top-0 z-20 h-[72px] flex items-center px-6 md:px-10 justify-between gap-4 border-b">
       {/* Mobile menu trigger */}
       <button
         className="lg:hidden p-2 rounded-lg text-muted-foreground hover:bg-muted transition-colors"
@@ -229,13 +238,13 @@ function TopHeader({ onMenuClick, onSearchOpen, onAiOpen, user }: {
         <Menu className="w-5 h-5" />
       </button>
 
-      {/* Fully rounded search pill */}
+      {/* Fully rounded luxury search pill */}
       <button
         onClick={onSearchOpen}
-        className="flex items-center gap-3 w-full max-w-md h-10 bg-muted/70 hover:bg-muted rounded-full px-5 text-sm text-muted-foreground transition-all text-left border border-transparent hover:border-border"
+        className="flex items-center gap-3 w-full max-w-md h-10 bg-white/70 dark:bg-white/[0.06] hover:bg-white rounded-full px-5 text-sm text-stone-600 dark:text-stone-300 transition-all text-left border border-black/[0.08] dark:border-white/[0.10] hover:border-[#C9A227]/40 shadow-[0_5px_16px_rgba(33,30,24,.04)] group focus:outline-none focus:ring-2 focus:ring-[#C9A227]/20"
       >
-        <Search className="w-4 h-4 shrink-0 text-muted-foreground stroke-[1.75]" />
-        <span className="truncate text-muted-foreground font-normal text-sm">{placeholder}</span>
+        <Search className="w-4 h-4 shrink-0 text-[#C9A227] stroke-[1.75] group-hover:scale-105 transition-transform" />
+        <span className="truncate text-stone-500 font-medium text-sm">{placeholder}</span>
       </button>
 
       {/* Right side controls */}
@@ -434,9 +443,9 @@ function AppLayoutInner() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-[#F8F9FA] flex">
+    <div className="app-shell flex">
       {/* ── Desktop sidebar ── */}
-      <aside className="hidden lg:flex lg:flex-col lg:fixed lg:inset-y-0 lg:left-0 lg:w-[200px] bg-white border-r border-gray-100 z-30 shadow-2xs">
+      <aside className="app-sidebar hidden lg:flex lg:flex-col lg:fixed lg:inset-y-0 lg:left-0 lg:w-[220px] border-r z-30">
         <SidebarContent user={user} />
       </aside>
 
@@ -456,7 +465,7 @@ function AppLayoutInner() {
               animate={{ x: 0 }}
               exit={{ x: -240 }}
               transition={{ type: "spring", damping: 25, stiffness: 300 }}
-              className="absolute inset-y-0 left-0 w-[240px] bg-white border-r border-gray-100 z-10 flex flex-col shadow-xl"
+              className="app-sidebar absolute inset-y-0 left-0 w-[260px] border-r z-10 flex flex-col shadow-xl"
             >
               <SidebarContent user={user} onNavigate={() => setIsMobileOpen(false)} />
             </motion.aside>
@@ -465,7 +474,7 @@ function AppLayoutInner() {
       </AnimatePresence>
 
       {/* ── Main content area ── */}
-      <div className="flex-1 lg:pl-[200px] flex flex-col min-w-0">
+      <div className="flex-1 lg:pl-[220px] flex flex-col min-w-0">
         <TopHeader
           onMenuClick={() => setIsMobileOpen(true)}
           onSearchOpen={() => setIsSearchOpen(true)}
@@ -473,7 +482,7 @@ function AppLayoutInner() {
           user={user}
         />
 
-        <main className="flex-1 p-6 md:p-8 max-w-[1400px] w-full mx-auto">
+        <main className="app-content flex-1 p-5 md:p-8 max-w-[1480px] w-full mx-auto">
           <Outlet />
         </main>
       </div>

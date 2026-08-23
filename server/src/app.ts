@@ -12,6 +12,10 @@ import { aiRoutes } from "./routes/aiRoutes.js";
 import { aiAnalyticsRoutes } from "./routes/aiAnalytics.routes.js";
 import { featureRoutes } from "./routes/feature.routes.js";
 
+import { profileRoutes } from "./routes/profileRoutes.js";
+
+import { prisma } from "./database/prismaClient.js";
+
 type CreateAppOptions = {
   configureStatic?: (app: express.Express) => void;
 };
@@ -23,13 +27,23 @@ export const createApp = ({ configureStatic }: CreateAppOptions = {}) => {
   app.use(cors({ origin: env.CLIENT_ORIGIN || "*", credentials: true }));
   app.use(express.json({ limit: "5mb" }));
   app.use(morgan(env.NODE_ENV === "production" ? "combined" : "dev"));
-  app.use(rateLimiter(200, 15 * 60 * 1000));
+  app.use(rateLimiter(1000, 15 * 60 * 1000));
 
   app.get("/health", (_req, res) => {
     res.json({ status: "ok", service: "story-connect-api", timestamp: new Date().toISOString() });
   });
 
+  app.get("/health/ready", async (_req, res) => {
+    try {
+      await prisma.user.findFirst({ select: { id: true } });
+      res.json({ status: "ready", service: "story-connect-api", database: "connected", timestamp: new Date().toISOString() });
+    } catch {
+      res.status(503).json({ status: "unhealthy", service: "story-connect-api", database: "disconnected", timestamp: new Date().toISOString() });
+    }
+  });
+
   app.use("/api/auth", authRoutes);
+  app.use("/api/profile", profileRoutes);
   app.use("/api/ai/conversations", aiRoutes);
   app.use("/api/admin/ai/analytics", aiAnalyticsRoutes);
   app.use("/api", featureRoutes);

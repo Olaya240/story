@@ -1,0 +1,17 @@
+node_modules
+dist
+client/dist
+server/dist
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+*.log
+coverage
+.DS_Store
+.vs
+.vscode
+server/prisma/dev.db
+server/prisma/dev.db-journal
+data/chroma_db/

@@ -1,9 +1,9 @@
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Employee } from "@story/shared";
-import { MoreHorizontal, Plus, Search, SlidersHorizontal, X } from "lucide-react";
+import { MoreHorizontal, Plus, SlidersHorizontal, X } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
-import { fetcher } from "@/services/api";
+import { api, fetcher } from "@/services/api";
 import { useAuth } from "@/contexts/AuthContext";
 
 /* ─── helpers ─────────────────────────────────────────────── */
@@ -47,10 +47,12 @@ function joinedFromDate(iso: string) {
   return d.toLocaleDateString("en-US", { month: "short", year: "numeric" });
 }
 
+type DirectoryEmployee = Employee & { departmentId: string };
+type CreateEmployeePayload = { name: string; email: string; title: string; departmentId: string; status: "Active" | "On Leave" };
+type CreateEmployeeResponse = { employee: { id: string; departmentId: string; createdAt: string; status: string } };
+
 /* ─── Slide-out Profile Panel ────────────────────────────── */
 function ProfilePanel({ employee, onClose }: { employee: Employee; onClose: () => void }) {
-  const status = statusFromEmployee(employee);
-  const sc = statusConfig[status] ?? { label: "Available", dot: "bg-gray-400", text: "text-gray-600" };
   const expertise = employee.skills.slice(0, 3);
 
   return (
@@ -138,22 +140,36 @@ function ProfilePanel({ employee, onClose }: { employee: Employee; onClose: () =
 
 /* ─── Main Directory Page ────────────────────────────────── */
 export default function EmployeesPage() {
-  const [search, setSearch]         = useState("");
+  const [search]                    = useState("");
   const [department, setDepartment] = useState("All Departments");
   const [role, setRole]             = useState("All Roles");
   const [statusFilter, setStatusFilter] = useState<"Active" | "On Leave" | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showAddForm, setShowAddForm] = useState(false);
-  const [createdEmployees, setCreatedEmployees] = useState<Employee[]>([]);
-  const [draft, setDraft] = useState({ name: "", email: "", title: "", department: "Rooms" as Employee["department"] });
+  const [draft, setDraft] = useState<CreateEmployeePayload>({ name: "", email: "", title: "", departmentId: "", status: "Active" });
+  const [formError, setFormError] = useState<string | null>(null);
 
   const { user } = useAuth();
-  const { data, isLoading } = useQuery({
+  const queryClient = useQueryClient();
+  const { data, isLoading, isError } = useQuery<{ data: DirectoryEmployee[] }>({
     queryKey: ["employees"],
-    queryFn: () => fetcher<{ data: Employee[] }>("/employees"),
+    queryFn: () => fetcher<{ data: DirectoryEmployee[] }>("/employees"),
+  });
+  const createEmployee = useMutation({
+    mutationFn: async (payload: CreateEmployeePayload) => (await api.post<CreateEmployeeResponse>("/employees", payload)).data,
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["employees"] });
+      setDraft({ name: "", email: "", title: "", departmentId: "", status: "Active" });
+      setFormError(null);
+      setShowAddForm(false);
+    },
+    onError: (error: unknown) => {
+      const response = error as { response?: { data?: { message?: string } } };
+      setFormError(response.response?.data?.message ?? "Employee could not be created. Please try again.");
+    },
   });
 
-  const rawAll = useMemo(() => [...createdEmployees, ...(data?.data ?? [])], [createdEmployees, data?.data]);
+  const rawAll = useMemo(() => data?.data ?? [], [data?.data]);
   
   // Scope by department if role is DEPARTMENT_MANAGER
   const all = useMemo(() => {
@@ -164,6 +180,7 @@ export default function EmployeesPage() {
   }, [rawAll, user?.role, user?.department]);
 
   const departments = useMemo(() => ["All Departments", ...Array.from(new Set(all.map((e) => e.department)))], [all]);
+  const departmentOptions = useMemo(() => Array.from(new Map(rawAll.map((employee) => [employee.departmentId, employee.department])).entries()).map(([id, name]) => ({ id, name })), [rawAll]);
   const roles       = useMemo(() => ["All Roles",       ...Array.from(new Set(all.map((e) => e.role)))],       [all]);
 
   const filtered = all.filter((emp) => {
@@ -180,19 +197,12 @@ export default function EmployeesPage() {
   const selectedEmployee = all.find((e) => e.id === selectedId) ?? null;
 
   const addEmployee = () => {
-    if (!draft.name.trim() || !draft.email.trim() || !draft.title.trim()) return;
-    setCreatedEmployees((curr) => [{
-      id: `local-${Date.now()}`,
-      name: draft.name.trim(), email: draft.email.trim(),
-      role: "EMPLOYEE", department: draft.department,
-      title: draft.title.trim(), location: "Hotel Story",
-      avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(draft.name)}&background=C9A227&color=fff`,
-      satisfaction: 80, trainingCompletion: 0, recognitionScore: 0,
-      skills: ["Onboarding"], careerGoal: "Complete onboarding",
-      startDate: new Date().toISOString().slice(0, 10), risk: "Low",
-    }, ...curr]);
-    setDraft({ name: "", email: "", title: "", department: "Rooms" });
-    setShowAddForm(false);
+    setFormError(null);
+    if (!draft.name.trim() || !draft.email.trim() || !draft.title.trim() || !draft.departmentId) {
+      setFormError("Name, email, title, and department are required.");
+      return;
+    }
+    createEmployee.mutate({ ...draft, name: draft.name.trim(), email: draft.email.trim(), title: draft.title.trim() });
   };
 
   const pageTitle = user?.role === "DEPARTMENT_MANAGER"
@@ -232,7 +242,7 @@ export default function EmployeesPage() {
           <div className="flex items-center justify-between mb-4">
             <div>
               <h2 className="text-base font-semibold text-gray-900">Add Professional</h2>
-              <p className="text-xs text-gray-400 mt-0.5">Creates a local preview record.</p>
+              <p className="text-xs text-gray-400 mt-0.5">Creates a persisted employee record.</p>
             </div>
             <button onClick={() => setShowAddForm(false)} className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-400">
               <X className="w-4 h-4" />
@@ -248,23 +258,28 @@ export default function EmployeesPage() {
                 key={f.key}
                 placeholder={f.placeholder}
                 value={f.value}
+                disabled={createEmployee.isPending}
                 onChange={(e) => setDraft({ ...draft, [f.key]: e.target.value })}
                 className="h-10 rounded-lg border border-gray-200 px-3 text-sm outline-none focus:border-[#C9A227] focus:ring-1 focus:ring-[#C9A227]/30"
               />
             ))}
             <select
-              value={draft.department}
-              onChange={(e) => setDraft({ ...draft, department: e.target.value as Employee["department"] })}
+              value={draft.departmentId}
+              disabled={createEmployee.isPending}
+              onChange={(e) => setDraft({ ...draft, departmentId: e.target.value })}
               className="h-10 rounded-lg border border-gray-200 px-3 text-sm outline-none focus:border-[#C9A227]"
             >
-              {departments.filter((d) => d !== "All Departments").map((d) => <option key={d}>{d}</option>)}
+              <option value="">Select department</option>
+              {departmentOptions.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
             </select>
           </div>
+          {formError && <p className="mt-3 text-xs font-medium text-red-600">{formError}</p>}
           <button
             onClick={addEmployee}
-            className="mt-3 px-4 py-2 rounded-lg bg-[#C9A227] hover:bg-[#B8921F] text-white text-sm font-semibold transition-colors"
+            disabled={createEmployee.isPending}
+            className="mt-3 px-4 py-2 rounded-lg bg-[#C9A227] hover:bg-[#B8921F] disabled:cursor-not-allowed disabled:opacity-60 text-white text-sm font-semibold transition-colors"
           >
-            Create Record
+            {createEmployee.isPending ? "Creating…" : "Create Employee"}
           </button>
         </div>
       )}
@@ -334,7 +349,7 @@ export default function EmployeesPage() {
           </div>
 
           {/* Table */}
-          <div className="overflow-x-auto">
+          {isError ? <div className="p-8 text-center text-sm text-red-600">Employee directory could not be loaded. Refresh the page and try again.</div> : <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-gray-100">
@@ -412,7 +427,7 @@ export default function EmployeesPage() {
                     })}
               </tbody>
             </table>
-          </div>
+          </div>}
 
           {/* Pagination */}
           <div className="flex items-center justify-between px-5 py-3 border-t border-gray-100 text-xs text-gray-400">

@@ -14,13 +14,13 @@ export function StatCard({ metric }: { metric: DashboardMetric }) {
   return (
     <Card className="min-h-32 p-6 flex flex-col justify-between">
       <div className="flex items-start justify-between gap-4">
-        <p className="max-w-[10rem] text-sm font-medium leading-6 text-slate-500 dark:text-slate-400">{metric.label}</p>
+        <p className="max-w-[10rem] text-[13px] font-medium leading-5 text-slate-500 dark:text-slate-400">{metric.label}</p>
         <span className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold ring-1", toneClass[metric.tone])}>
           {metric.delta.startsWith("from") ? null : <ArrowUpRight className="size-3" />}
           {metric.delta}
         </span>
       </div>
-      <p className="mt-4 text-3xl font-bold tracking-tight text-slate-900 dark:text-white">{metric.value}</p>
+      <p className="mt-4 text-[32px] font-medium tracking-[-0.05em] text-slate-900 dark:text-white">{metric.value}</p>
     </Card>
   );
 }

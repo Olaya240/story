@@ -1,50 +1,21 @@
 import { Request, Response } from "express";
 import { prisma } from "../database/prismaClient.js";
 
-// Use any cast for new models (Conversation, ChatMessage) until `prisma generate` runs
-const db = prisma as any;
-
-interface MemoryMessage {
-  id: string;
-  conversationId: string;
-  role: string;
-  content: string;
-  agent?: string | null;
-  intent?: string | null;
-  confidence?: number | null;
-  responseTimeMs?: number | null;
-  sources?: any;
-  createdAt: string;
+async function resolveAuthUser(req: Request) {
+  const employeeId = req.user?.id;
+  if (!employeeId) return null;
+  return await prisma.user.findFirst({
+    where: { OR: [{ employeeId }, { id: employeeId }] }
+  });
 }
-
-interface MemoryConversation {
-  id: string;
-  title: string;
-  userId: string;
-  createdAt: string;
-  updatedAt: string;
-  messages: MemoryMessage[];
-}
-
-let memoryConversations: MemoryConversation[] = [
-  {
-    id: "convo-001",
-    title: "HR Policy Inquiry",
-    userId: "emp-001",
-    createdAt: new Date(Date.now() - 3600 * 1000).toISOString(),
-    updatedAt: new Date(Date.now() - 1800 * 1000).toISOString(),
-    messages: [
-      { id: "m-1", conversationId: "convo-001", role: "user", content: "What is the annual leave rollover policy?", createdAt: new Date(Date.now() - 3600 * 1000).toISOString() },
-      { id: "m-2", conversationId: "convo-001", role: "ai", content: "Employees may carry forward up to **5 unused paid leave days** per calendar year with manager approval.", agent: "HRPolicyAgent", intent: "HR_POLICY", confidence: 0.96, responseTimeMs: 380, createdAt: new Date(Date.now() - 3500 * 1000).toISOString() }
-    ]
-  }
-];
 
 export const getConversations = async (req: Request, res: Response) => {
-  const userId = req.user?.id || "emp-001";
+  const authUser = await resolveAuthUser(req);
+  if (!authUser) return res.status(401).json({ error: "Unauthorized" });
+
   try {
-    const conversations = await db.conversation.findMany({
-      where: { userId },
+    const conversations = await prisma.conversation.findMany({
+      where: { userId: authUser.id },
       orderBy: { updatedAt: "desc" },
       select: {
         id: true,
@@ -53,100 +24,112 @@ export const getConversations = async (req: Request, res: Response) => {
         _count: { select: { messages: true } }
       }
     });
+
     return res.json(conversations);
-  } catch {
-    // Fallback to in-memory conversations
-    const userConvos = memoryConversations
-      .filter(c => c.userId === userId || userId === "emp-001")
-      .map(c => ({
-        id: c.id,
-        title: c.title,
-        updatedAt: c.updatedAt,
-        _count: { messages: c.messages.length }
-      }));
-    return res.json(userConvos);
+  } catch (err) {
+    return res.status(500).json({ error: "Failed to fetch conversations" });
   }
 };
 
 export const createConversation = async (req: Request, res: Response) => {
-  const userId = req.user?.id || "emp-001";
+  const authUser = await resolveAuthUser(req);
+  if (!authUser) return res.status(401).json({ error: "User authentication required" });
+
   const { title } = req.body as { title?: string };
-  const newTitle = title || "New Conversation";
+  const newTitle = title?.trim() || "New Conversation";
 
   try {
-    const conversation = await db.conversation.create({
-      data: { title: newTitle, userId }
+    const conversation = await prisma.conversation.create({
+      data: { title: newTitle, userId: authUser.id }
     });
+
     return res.status(201).json(conversation);
-  } catch {
-    // Fallback to memory
-    const newConvo: MemoryConversation = {
-      id: `convo-${Date.now()}`,
-      title: newTitle,
-      userId,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      messages: []
-    };
-    memoryConversations.unshift(newConvo);
-    return res.status(201).json(newConvo);
+  } catch (err) {
+    return res.status(500).json({ error: "Failed to create conversation" });
   }
 };
 
 export const getConversationById = async (req: Request, res: Response) => {
-  const userId = req.user?.id || "emp-001";
+  const authUser = await resolveAuthUser(req);
+  if (!authUser) return res.status(401).json({ error: "Unauthorized" });
   const id = req.params["id"] as string;
 
   try {
-    const conversation = await db.conversation.findUnique({
-      where: { id },
+    const conversation = await prisma.conversation.findFirst({
+      where: {
+        id,
+        ...(authUser.role === "ADMINISTRATOR" ? {} : { userId: authUser.id })
+      },
       include: { messages: { orderBy: { createdAt: "asc" } } }
     });
-    if (conversation) return res.json(conversation);
-  } catch {
-    // Fallthrough to memory
+
+    if (!conversation) {
+      return res.status(404).json({ error: "Conversation not found" });
+    }
+
+    return res.json(conversation);
+  } catch (err) {
+    return res.status(500).json({ error: "Failed to fetch conversation" });
   }
-
-  const memoryConvo = memoryConversations.find(c => c.id === id);
-  if (memoryConvo) return res.json(memoryConvo);
-
-  return res.status(404).json({ error: "Conversation not found" });
 };
 
 export const updateConversation = async (req: Request, res: Response) => {
+  const authUser = await resolveAuthUser(req);
+  if (!authUser) return res.status(401).json({ error: "Unauthorized" });
   const id = req.params["id"] as string;
   const { title } = req.body as { title: string };
 
   try {
-    const updated = await db.conversation.update({ where: { id }, data: { title } });
-    return res.json(updated);
-  } catch {
-    // Fallback
-    const target = memoryConversations.find(c => c.id === id);
-    if (target) {
-      target.title = title;
-      target.updatedAt = new Date().toISOString();
-      return res.json(target);
+    const existing = await prisma.conversation.findFirst({
+      where: {
+        id,
+        ...(authUser.role === "ADMINISTRATOR" ? {} : { userId: authUser.id })
+      }
+    });
+
+    if (!existing) {
+      return res.status(404).json({ error: "Conversation not found" });
     }
-    return res.json({ id, title, updatedAt: new Date().toISOString() });
+
+    const updated = await prisma.conversation.update({
+      where: { id },
+      data: { title: title.trim() }
+    });
+    return res.json(updated);
+  } catch (err) {
+    return res.status(500).json({ error: "Failed to update conversation" });
   }
 };
 
 export const deleteConversation = async (req: Request, res: Response) => {
+  const authUser = await resolveAuthUser(req);
+  if (!authUser) return res.status(401).json({ error: "Unauthorized" });
   const id = req.params["id"] as string;
 
   try {
-    await db.conversation.delete({ where: { id } });
+    const existing = await prisma.conversation.findFirst({
+      where: {
+        id,
+        ...(authUser.role === "ADMINISTRATOR" ? {} : { userId: authUser.id })
+      }
+    });
+
+    if (!existing) {
+      return res.status(404).json({ error: "Conversation not found" });
+    }
+
+    await prisma.conversation.delete({ where: { id } });
     return res.json({ success: true });
-  } catch {
-    // Fallback
-    memoryConversations = memoryConversations.filter(c => c.id !== id);
-    return res.json({ success: true });
+  } catch (err) {
+    return res.status(500).json({ error: "Failed to delete conversation" });
   }
 };
 
 export const addMessage = async (req: Request, res: Response) => {
+  const authUser = await resolveAuthUser(req);
+  if (!authUser) return res.status(401).json({ error: "Unauthorized" });
   const id = req.params["id"] as string;
+
   const { role, content, agent, intent, confidence, responseTimeMs, sources } = req.body as {
     role: string;
     content: string;
@@ -157,28 +140,19 @@ export const addMessage = async (req: Request, res: Response) => {
     sources?: object;
   };
 
-  const newMsg: MemoryMessage = {
-    id: `msg-${Date.now()}`,
-    conversationId: id,
-    role,
-    content,
-    agent: agent ?? null,
-    intent: intent ?? null,
-    confidence: confidence ?? null,
-    responseTimeMs: responseTimeMs ?? null,
-    sources: sources ?? undefined,
-    createdAt: new Date().toISOString()
-  };
-
-  // Always append to memory fallback
-  const target = memoryConversations.find(c => c.id === id);
-  if (target) {
-    target.messages.push(newMsg);
-    target.updatedAt = new Date().toISOString();
-  }
-
   try {
-    const message = await db.chatMessage.create({
+    const existing = await prisma.conversation.findFirst({
+      where: {
+        id,
+        ...(authUser.role === "ADMINISTRATOR" ? {} : { userId: authUser.id })
+      }
+    });
+
+    if (!existing) {
+      return res.status(404).json({ error: "Conversation not found" });
+    }
+
+    const message = await prisma.chatMessage.create({
       data: {
         conversationId: id,
         role,
@@ -187,12 +161,18 @@ export const addMessage = async (req: Request, res: Response) => {
         intent: intent ?? null,
         confidence: confidence ?? null,
         responseTimeMs: responseTimeMs ?? null,
-        sources: sources ?? undefined
+        sources: sources ? (sources as any) : undefined
       }
     });
-    await db.conversation.update({ where: { id }, data: { updatedAt: new Date() } });
+
+    await prisma.conversation.update({
+      where: { id },
+      data: { updatedAt: new Date() }
+    });
+
     return res.status(201).json(message);
-  } catch {
-    return res.status(201).json(newMsg);
+  } catch (err) {
+    return res.status(500).json({ error: "Failed to append chat message" });
   }
 };
+

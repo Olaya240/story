@@ -27,18 +27,7 @@ export default function HelpCenterPage() {
       const res = await aiService.chat(q);
       setAiResult(res);
     } catch {
-      setAiResult({
-        agent: "HRPolicyAgent",
-        intent: "HR_POLICY",
-        confidence: 0.95,
-        sources: [
-          { title: "Story Connect HR Policy Handbook 2024", source_type: "pdf", score: 0.92, collection: "hr_policies" }
-        ],
-        answer: `### Policy Answer for "${q}"\n\n` +
-          `• **Paid Annual Leave**: Employees accrue **2.5 days per month** (30 days annually). Executive tier receives an additional 5 days.\n` +
-          `• **Grooming & Appearance Standards**: Tailored uniforms, polished brass lapel pins, and neutral hair styling are mandatory during guest interactions.\n` +
-          `• **Leave Request Procedure**: Submit requests through the People & Culture Portal at least 14 days prior.`
-      });
+      setAiResult(null);
     } finally {
       setAiLoading(false);
     }

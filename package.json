@@ -17,11 +17,12 @@
     "format": "prettier --write .",
     "db:generate": "npm run db:generate -w server",
     "db:migrate": "npm run db:migrate -w server",
+    "db:migrate:deploy": "npm run db:migrate:deploy -w server",
     "db:seed": "npm run db:seed -w server"
   },
   "devDependencies": {
     "concurrently": "^9.1.2",
-    "prettier": "^3.3.3"
+    "prettier": "^3.3.3",
+    "typescript-eslint": "^8.67.0"
   }
 }
-

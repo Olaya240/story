@@ -7,46 +7,21 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-enum Role {
-  ADMINISTRATOR
-  HR_MANAGER
-  DEPARTMENT_MANAGER
-  EMPLOYEE
-}
-
-enum RiskLevel {
-  Low
-  Medium
-  High
-}
-
-enum GoalStatus {
-  NOT_STARTED
-  IN_PROGRESS
-  COMPLETED
-  BEHIND
-}
-
-enum PromotionStatus {
-  NOMINATED
-  UNDER_REVIEW
-  APPROVED
-  DECLINED
-}
 
 model User {
-  id           String     @id @default(uuid())
-  email        String     @unique
-  passwordHash String
-  role         Role
-  employeeId   String         @unique
-  employee     Employee       @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  auditLogs     AuditLog[]
-  conversations  Conversation[]
-  notifications  Notification[]
-  fileUploads    FileUpload[]
-  createdAt    DateTime       @default(now())
-  updatedAt    DateTime       @updatedAt
+  id            String         @id @default(uuid())
+  email         String         @unique
+  passwordHash  String
+  role          String         @default("EMPLOYEE")
+  employeeId         String               @unique
+  employee           Employee             @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  auditLogs          AuditLog[]
+  conversations      Conversation[]
+  notifications      Notification[]
+  fileUploads        FileUpload[]
+  knowledgeDocuments KnowledgeDocument[]
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
 }
 
 model Department {
@@ -66,14 +41,14 @@ model Employee {
   location           String           @default("Hotel Story Le Carrousel")
   avatar             String?
   phone              String?
-  biography          String?          @db.Text
+  biography          String?
   satisfaction       Int              @default(80)
   trainingCompletion Int              @default(75)
   recognitionScore   Int              @default(80)
   careerGoal         String?
   startDate          DateTime         @default(now())
   status             String           @default("Active")
-  risk               RiskLevel        @default(Low)
+  risk               String           @default("Low")
   departmentId       String
   department         Department       @relation(fields: [departmentId], references: [id])
   managerId          String?
@@ -85,15 +60,40 @@ model Employee {
   comments           Comment[]
   recognitionsGiven  Recognition[]    @relation("RecognitionsGiven")
   recognitionsWon    Recognition[]    @relation("RecognitionsWon")
+  recognitionPoints  EmployeePoints?
+  pointTransactions  EmployeePointTransaction[]
+  earnedBadges       EmployeeBadge[]
   certificates       Certificate[]
   enrollments        Enrollment[]
+  quizAttempts       QuizAttempt[]
   surveyResponses    SurveyResponse[]
+  surveysCreated     Survey[]          @relation("SurveyCreator")
   activities         Activity[]
   goals              Goal[]
   promotionsGiven    Promotion[]      @relation("PromotionsNominated")
   promotionsTarget   Promotion[]      @relation("PromotionsTarget")
   careers            Career[]
+  performanceReviews PerformanceReview[] @relation("EmployeeReviews")
+  managerReviews     PerformanceReview[] @relation("ManagerReviews")
   attachments        Attachment[]
+  newsLikes          NewsLike[]
+  posts              Post[]
+  announcements      Announcement[]
+  postReactions      PostReaction[]
+  postComments       PostComment[]
+  postAttachments    PostAttachment[]
+  jobsCreated            InternalJob[]          @relation("JobCreator")
+  applications           InternalApplication[]  @relation("EmployeeApplications")
+  employeeSkills         EmployeeSkill[]        @relation("EmployeeSkills")
+  careerRecommendations  CareerRecommendation[] @relation("EmployeeRecommendations")
+  careerMilestones       CareerMilestone[]      @relation("EmployeeMilestones")
+  milestonesCreated      CareerMilestone[]      @relation("MilestoneCreator")
+  careerDevelopmentPlan  CareerDevelopmentPlan? @relation("EmployeeDevelopmentPlan")
+  mentorProfile          MentorProfile?         @relation("EmployeeMentorProfile")
+  mentorshipRequestsSent MentorshipRequest[]    @relation("MenteeRequests")
+  mentorshipRequestsReceived MentorshipRequest[] @relation("MentorRequests")
+  mentorshipSessionsMentee MentorshipSession[]   @relation("MenteeSessions")
+  mentorshipSessionsMentor MentorshipSession[]   @relation("MentorSessions")
   createdAt          DateTime         @default(now())
   updatedAt          DateTime         @updatedAt
 }
@@ -110,21 +110,31 @@ model News {
   title       String
   category    String
   excerpt     String
-  body        String       @db.Text
+  body        String
   image       String?
   pinned      Boolean      @default(false)
   likes       Int          @default(0)
   authorId    String
   author      Employee     @relation(fields: [authorId], references: [id])
   comments    Comment[]
+  newsLikes   NewsLike[]
   attachments Attachment[]
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
 }
 
+model NewsLike {
+  newsId     String
+  employeeId String
+  news       News     @relation(fields: [newsId], references: [id], onDelete: Cascade)
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@id([newsId, employeeId])
+}
+
 model Comment {
   id            String       @id @default(uuid())
-  body          String       @db.Text
+  body          String
   authorId      String
   author        Employee     @relation(fields: [authorId], references: [id])
   newsId        String?
@@ -138,29 +148,157 @@ model Recognition {
   id        String    @id @default(uuid())
   badge     String
   category  String
-  message   String    @db.Text
+  message   String
   reactions Int       @default(0)
   fromId    String
   from      Employee  @relation("RecognitionsGiven", fields: [fromId], references: [id])
   toId      String
   to        Employee  @relation("RecognitionsWon", fields: [toId], references: [id])
   comments  Comment[]
+  pointTransaction EmployeePointTransaction?
   createdAt DateTime  @default(now())
+
+  @@index([createdAt])
+  @@index([toId])
+  @@index([fromId])
+  @@index([category])
+}
+
+model EmployeePoints {
+  id          String   @id @default(uuid())
+  employeeId  String   @unique
+  totalPoints Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  employee    Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+}
+
+model EmployeePointTransaction {
+  id            String       @id @default(uuid())
+  employeeId    String
+  recognitionId String?      @unique
+  points        Int
+  reason        String
+  createdAt     DateTime     @default(now())
+  employee      Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  recognition   Recognition? @relation(fields: [recognitionId], references: [id], onDelete: Cascade)
+
+  @@index([employeeId, createdAt])
+}
+
+model EmployeeBadge {
+  id         String   @id @default(uuid())
+  employeeId String
+  badgeType  String
+  awardedAt  DateTime @default(now())
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, badgeType])
+  @@index([employeeId])
+}
+
+model Post {
+  id               String           @id @default(uuid())
+  title            String?
+  content          String
+  scope            String           @default("COMPANY") // "COMPANY" or "DEPARTMENT"
+  targetDepartment String?          // e.g. "Front Office", "Rooms", null for company
+  status           String           @default("PUBLISHED") // "DRAFT", "PUBLISHED", "ARCHIVED"
+  pinned           Boolean          @default(false)
+  type             String           @default("POST") // "POST", "RECOGNITION", "SHOUTOUT"
+  recognitionBadge String?
+  recognitionToId  String?
+  authorId         String
+  author           Employee         @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  reactions        PostReaction[]
+  comments         PostComment[]
+  attachments      PostAttachment[]
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  @@index([scope, targetDepartment, status, createdAt])
+}
+
+model Announcement {
+  id               String           @id @default(uuid())
+  title            String
+  content          String
+  summary          String?
+  priority         String           @default("NORMAL") // "NORMAL", "IMPORTANT", "CRITICAL"
+  scope            String           @default("COMPANY") // "COMPANY", "DEPARTMENT"
+  targetDepartment String?
+  pinned           Boolean          @default(false)
+  expiresAt        DateTime?
+  status           String           @default("ACTIVE") // "ACTIVE", "EXPIRED", "ARCHIVED"
+  authorId         String
+  author           Employee         @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  attachments      PostAttachment[]
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  @@index([status, priority, pinned, createdAt])
+}
+
+model PostReaction {
+  id         String   @id @default(uuid())
+  type       String   // "LIKE", "CELEBRATE", "LOVE", "SUPPORT", "INSIGHTFUL"
+  postId     String
+  post       Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@unique([postId, employeeId])
+}
+
+model PostComment {
+  id         String        @id @default(uuid())
+  content    String
+  postId     String
+  post       Post          @relation(fields: [postId], references: [id], onDelete: Cascade)
+  authorId   String
+  author     Employee      @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  parentId   String?
+  parent     PostComment?  @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies    PostComment[] @relation("CommentReplies")
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+
+  @@index([postId, parentId, createdAt])
+}
+
+model PostAttachment {
+  id             String        @id @default(uuid())
+  fileName       String
+  fileUrl        String
+  fileType       String
+  fileSize       Int           @default(0)
+  postId         String?
+  post           Post?         @relation(fields: [postId], references: [id], onDelete: Cascade)
+  announcementId String?
+  announcement   Announcement? @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  uploadedById   String?
+  uploadedBy     Employee?     @relation(fields: [uploadedById], references: [id])
+  createdAt      DateTime      @default(now())
 }
 
 model Course {
   id            String             @id @default(uuid())
   title         String
-  description   String?            @db.Text
+  description   String?
   category      String
   duration      String
   level         String
   instructor    String?            @default("Hotel Executive Academy")
   image         String?
+  status        String             @default("PUBLISHED")
+  ratingSum     Int                @default(0)
+  ratingCount   Int                @default(0)
   lessons       Lesson[]
   quizQuestions QuizQuestion[]
   certificates  Certificate[]
   enrollments   Enrollment[]
+  quizAttempts  QuizAttempt[]
   departments   CourseDepartment[]
   createdAt     DateTime           @default(now())
   updatedAt     DateTime           @updatedAt
@@ -188,7 +326,7 @@ model CourseDepartment {
 model QuizQuestion {
   id       String @id @default(uuid())
   prompt   String
-  options  Json
+  options  String
   answer   String
   courseId String
   course   Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
@@ -197,6 +335,8 @@ model QuizQuestion {
 model Enrollment {
   id         String   @id @default(uuid())
   progress   Int      @default(0)
+  completed  Boolean  @default(false)
+  enrolledAt DateTime @default(now())
   employeeId String
   courseId   String
   employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
@@ -210,44 +350,67 @@ model Certificate {
   id         String   @id @default(uuid())
   title      String
   issuedAt   DateTime @default(now())
+  certificateUrl String?
   employeeId String
   courseId   String?
   employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
   course     Course?  @relation(fields: [courseId], references: [id])
 }
 
+model QuizAttempt {
+  id         String   @id @default(uuid())
+  score      Int
+  answers    String
+  employeeId String
+  courseId   String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  course     Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+}
+
 model Survey {
   id          String           @id @default(uuid())
   title       String
-  description String?          @db.Text
+  description String?
   type        String
   anonymous   Boolean          @default(false)
+  status      String           @default("PUBLISHED")
+  targetDepartment String?
+  createdById String?
+  createdBy   Employee? @relation("SurveyCreator", fields: [createdById], references: [id], onDelete: SetNull)
   closesAt    DateTime
   questions   SurveyQuestion[]
   responses   SurveyResponse[]
   createdAt   DateTime         @default(now())
+
+  @@index([status, closesAt])
+  @@index([targetDepartment])
 }
 
 model SurveyQuestion {
   id       String @id @default(uuid())
   prompt   String
   type     String
+  options  String? @default("[]")
   surveyId String
   survey   Survey @relation(fields: [surveyId], references: [id], onDelete: Cascade)
 }
 
 model SurveyResponse {
   id         String    @id @default(uuid())
-  answers    Json
+  answers    String
   rating     Int?
-  comment    String?   @db.Text
+  comment    String?
+  status     String    @default("COMPLETED")
+  respondentKey String?
   surveyId   String
   survey     Survey    @relation(fields: [surveyId], references: [id], onDelete: Cascade)
   employeeId String?
   employee   Employee? @relation(fields: [employeeId], references: [id])
   createdAt  DateTime  @default(now())
-}
 
+  @@unique([surveyId, respondentKey])
+}
 
 model Activity {
   id         String   @id @default(uuid())
@@ -262,40 +425,85 @@ model Career {
   id               String   @id @default(uuid())
   currentTitle     String
   targetTitle      String
-  requiredSkills   Json
+  requiredSkills   String
   performanceScore Int      @default(85)
-  reviewNotes      String?  @db.Text
+  reviewNotes      String?
+  promotionReady   Boolean  @default(false)
   employeeId       String
   employee         Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 }
 
+model CareerPath {
+  id               String   @id @default(uuid())
+  department       String   // e.g. "Front Office", "F&B", "Housekeeping"
+  level            Int      // 1 (Entry), 2 (Senior), 3 (Supervisor), 4 (Manager), 5 (Executive)
+  title            String   // e.g. "Front Desk Agent"
+  nextTitle        String?  // e.g. "Front Desk Supervisor"
+  requiredMonths   Int      @default(12)
+  coreSkills       String   // JSON string array of skills
+  salaryRange      String?
+  createdAt        DateTime @default(now())
+}
+
 model Goal {
-  id          String     @id @default(uuid())
+  id          String   @id @default(uuid())
   title       String
-  description String?    @db.Text
+  description String?
   dueDate     DateTime
-  status      GoalStatus @default(IN_PROGRESS)
-  progress    Int        @default(0)
+  status      String   @default("IN_PROGRESS") // "NOT_STARTED", "IN_PROGRESS", "COMPLETED", "ON_HOLD"
+  progress    Int      @default(0)
+  category    String   @default("INDIVIDUAL") // "INDIVIDUAL", "DEPARTMENT", "ORGANIZATIONAL"
+  department  String?
   employeeId  String
-  employee    Employee   @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  createdAt   DateTime   @default(now())
-  updatedAt   DateTime   @updatedAt
+  employee    Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model PerformanceReview {
+  id              String    @id @default(uuid())
+  cycleName       String    // e.g. "Q3 2026 Review Cycle", "Annual 2025"
+  status          String    @default("PENDING_SELF") // "PENDING_SELF", "PENDING_MANAGER", "COMPLETED"
+  selfScore       Float?
+  selfAssessment  String?
+  managerScore    Float?
+  managerFeedback String?
+  finalScore      Float?
+  employeeId      String
+  employee        Employee  @relation("EmployeeReviews", fields: [employeeId], references: [id], onDelete: Cascade)
+  reviewerId      String
+  reviewer        Employee  @relation("ManagerReviews", fields: [reviewerId], references: [id], onDelete: Cascade)
+  reviewedAt      DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([employeeId, cycleName])
+}
+
+model Competency {
+  id          String   @id @default(uuid())
+  name        String   // e.g. "Guest Service Recovery", "VIP Hospitality", "Opera PMS Proficiency"
+  category    String   // "Service", "Technical", "Leadership", "Compliance"
+  level       Int      @default(1) // 1 (Foundational), 2 (Proficient), 3 (Advanced), 4 (Expert)
+  description String?
+  department  String?
+  createdAt   DateTime @default(now())
 }
 
 model Promotion {
-  id          String          @id @default(uuid())
+  id          String   @id @default(uuid())
   fromTitle   String
   toTitle     String
-  status      PromotionStatus @default(NOMINATED)
-  notes       String?         @db.Text
+  status      String   @default("NOMINATED") // "NOMINATED", "UNDER_REVIEW", "APPROVED", "REJECTED"
+  notes       String?
   nominatorId String
-  nominator   Employee        @relation("PromotionsNominated", fields: [nominatorId], references: [id])
+  nominator   Employee @relation("PromotionsNominated", fields: [nominatorId], references: [id])
   employeeId  String
-  employee    Employee        @relation("PromotionsTarget", fields: [employeeId], references: [id])
-  createdAt   DateTime        @default(now())
-  updatedAt   DateTime        @updatedAt
+  employee    Employee @relation("PromotionsTarget", fields: [employeeId], references: [id])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 }
 
 model Attachment {
@@ -314,7 +522,7 @@ model AuditLog {
   id        String   @id @default(uuid())
   action    String
   resource  String
-  details   String?  @db.Text
+  details   String?
   ipAddress String?
   userId    String?
   user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
@@ -334,12 +542,12 @@ model Conversation {
 model ChatMessage {
   id             String       @id @default(uuid())
   role           String
-  content        String       @db.Text
+  content        String
   agent          String?
   intent         String?
   confidence     Float?
   responseTimeMs Int?
-  sources        Json?
+  sources        String?
   conversationId String
   conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   createdAt      DateTime     @default(now())
@@ -351,7 +559,7 @@ model Notification {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   type      String   @default("Info")
   title     String
-  body      String?  @db.Text
+  body      String?
   link      String?
   read      Boolean  @default(false)
   createdAt DateTime @default(now())
@@ -367,3 +575,241 @@ model FileUpload {
   size      Int
   createdAt DateTime @default(now())
 }
+
+model AiSettings {
+  id              String   @id @default("default")
+  enabled         Boolean  @default(true)
+  model           String   @default("Mistral-7B-Instruct")
+  ragEnabled      Boolean  @default(true)
+  temperature     Float    @default(0.7)
+  intentThreshold Float    @default(0.75)
+  maxTokens       Int      @default(1024)
+  allowedRoles    String   @default("[\"ADMINISTRATOR\",\"HR_MANAGER\",\"DEPARTMENT_MANAGER\",\"EMPLOYEE\"]")
+  updatedAt       DateTime @updatedAt
+}
+
+model KnowledgeDocument {
+  id          String   @id @default(uuid())
+  title       String
+  category    String   // "HR_POLICY", "BENEFITS", "TRAINING_GUIDE", "CAREER_STANDARD", "OPERATIONAL_SOP", "GENERAL"
+  content     String
+  summary     String?
+  tags        String   @default("[]") // JSON string array of tags
+  fileUrl     String?
+  isPublished Boolean  @default(true)
+  viewsCount  Int      @default(0)
+  authorId    String?
+  author      User?    @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([category, isPublished])
+}
+
+model AiAnalyticsLog {
+  id             String   @id @default(uuid())
+  userId         String?
+  userRole       String?
+  action         String   // "chat", "policy", "training", "career", "survey_insights", "rag_search"
+  prompt         String
+  agent          String   // "StoryAssistant", "HRAssistant", "TrainingAdvisor", "CareerAdvisor", "SurveyInsights"
+  intent         String
+  confidence     Float    @default(0.95)
+  responseTimeMs Int      @default(350)
+  createdAt      DateTime @default(now())
+
+  @@index([action, createdAt])
+}
+
+model InternalJob {
+  id                  String                 @id @default(uuid())
+  title               String
+  department          String
+  city                String
+  propertyName        String
+  description         String
+  requirements        String                 // JSON string array of required skills
+  preferredSkills     String                 @default("[]") // JSON string array of preferred skills
+  salaryRange         String?
+  employmentType      String                 @default("Permanent") // Permanent, Seasonal / Perm, Hybrid, Executive Placement
+  relocationSupported Boolean                @default(false)
+  imageUrl            String?
+  status              String                 @default("OPEN") // OPEN, CLOSED, FILLED
+  createdById         String?
+  createdBy           Employee?              @relation("JobCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  applications        InternalApplication[]
+  recommendations     CareerRecommendation[]
+  createdAt           DateTime               @default(now())
+  updatedAt           DateTime               @updatedAt
+
+  @@index([city])
+  @@index([department])
+  @@index([status])
+}
+
+model InternalApplication {
+  id           String      @id @default(uuid())
+  employeeId   String
+  employee     Employee    @relation("EmployeeApplications", fields: [employeeId], references: [id], onDelete: Cascade)
+  jobId        String
+  job          InternalJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  status       String      @default("SUBMITTED") // SUBMITTED, UNDER_REVIEW, INTERVIEW, APPROVED, REJECTED
+  managerNotes String?
+  hrNotes      String?
+  appliedAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  @@unique([employeeId, jobId])
+  @@index([employeeId])
+  @@index([jobId])
+  @@index([status])
+}
+
+model EmployeeSkill {
+  id         String   @id @default(uuid())
+  employeeId String
+  employee   Employee @relation("EmployeeSkills", fields: [employeeId], references: [id], onDelete: Cascade)
+  skillName  String
+  level      Int      @default(1) // 1 (Foundational) - 5 (Mastery)
+  createdAt  DateTime @default(now())
+
+  @@index([employeeId])
+}
+
+model CareerRecommendation {
+  id            String      @id @default(uuid())
+  employeeId    String
+  employee      Employee    @relation("EmployeeRecommendations", fields: [employeeId], references: [id], onDelete: Cascade)
+  jobId         String
+  job           InternalJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  matchScore    Int         // 0 - 100
+  missingSkills String      @default("[]") // JSON string array of missing skill names
+  generatedAt   DateTime    @default(now())
+
+  @@unique([employeeId, jobId])
+  @@index([employeeId])
+  @@index([jobId])
+}
+
+model CareerMilestone {
+  id          String    @id @default(uuid())
+  employeeId  String
+  employee    Employee  @relation("EmployeeMilestones", fields: [employeeId], references: [id], onDelete: Cascade)
+  quarter     String    // e.g. "Q1 2024", "Q3 2024", "CURRENT FOCUS", "TARGET Q2 2025"
+  title       String    // e.g. "Luxury Ops I", "Regional Transfer", "Advanced P&L Mastery"
+  subtitle    String    // e.g. "Certification Completed ✓", "Geneva Properties ✓", "82% Progress", "Pending Pre-reqs"
+  type        String    @default("COMPLETED") // "COMPLETED", "CURRENT_FOCUS", "TARGET", "UPCOMING"
+  progress    Int       @default(0) // 0 - 100
+  category    String    @default("CERTIFICATION") // "CERTIFICATION", "MOBILITY", "SKILL", "LEADERSHIP"
+  order       Int       @default(0)
+  completedAt DateTime?
+  targetDate  DateTime?
+  createdById String?
+  createdBy   Employee? @relation("MilestoneCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([employeeId])
+  @@index([type])
+}
+
+model CareerDevelopmentPlan {
+  id                   String    @id @default(uuid())
+  employeeId           String    @unique
+  employee             Employee  @relation("EmployeeDevelopmentPlan", fields: [employeeId], references: [id], onDelete: Cascade)
+  targetRole           String    // e.g. "General Management", "Operations Director"
+  targetQuarter        String    // e.g. "TARGET Q2 2025"
+  targetDate           DateTime?
+  currentFocusTitle    String    // e.g. "Advanced P&L Mastery"
+  currentFocusCategory String    @default("FINANCE")
+  readinessScore       Int       @default(75) // 0 - 100
+  estimatedPromotion   String?   // e.g. "Q3 2025", "September 2025"
+  managerNotes         String?
+  hrNotes              String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  @@index([employeeId])
+}
+
+model MentorProfile {
+  id              String   @id @default(uuid())
+  employeeId      String   @unique
+  employee        Employee @relation("EmployeeMentorProfile", fields: [employeeId], references: [id], onDelete: Cascade)
+  bio             String
+  expertiseAreas  String   // JSON string array of expertise areas e.g. ["Strategic Expansion", "Luxury Asset Management"]
+  department      String
+  yearsExperience Int      @default(10)
+  availability    String   @default("Available") // "Available", "Limited", "Busy"
+  maxMentees      Int      @default(3)
+  active          Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([department])
+  @@index([active])
+}
+
+model MentorshipRequest {
+  id          String   @id @default(uuid())
+  employeeId  String
+  employee    Employee @relation("MenteeRequests", fields: [employeeId], references: [id], onDelete: Cascade)
+  mentorId    String
+  mentor      Employee @relation("MentorRequests", fields: [mentorId], references: [id], onDelete: Cascade)
+  status      String   @default("PENDING") // "PENDING", "APPROVED", "REJECTED", "CANCELLED"
+  message     String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([employeeId])
+  @@index([mentorId])
+  @@index([status])
+}
+
+model MentorshipSession {
+  id          String               @id @default(uuid())
+  mentorId    String
+  mentor      Employee             @relation("MentorSessions", fields: [mentorId], references: [id], onDelete: Cascade)
+  employeeId  String
+  employee    Employee             @relation("MenteeSessions", fields: [employeeId], references: [id], onDelete: Cascade)
+  scheduledAt DateTime
+  duration    Int                  @default(45) // duration in minutes
+  notes       String?
+  status      String               @default("SCHEDULED") // "SCHEDULED", "COMPLETED", "CANCELLED"
+  goals       MentorshipGoal[]
+  feedback    MentorshipFeedback[]
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+
+  @@index([mentorId])
+  @@index([employeeId])
+  @@index([status])
+}
+
+model MentorshipGoal {
+  id                  String            @id @default(uuid())
+  mentorshipSessionId String
+  mentorshipSession   MentorshipSession @relation(fields: [mentorshipSessionId], references: [id], onDelete: Cascade)
+  title               String
+  progress            Int               @default(0) // 0 - 100
+  targetDate          DateTime?
+  completedAt         DateTime?
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+
+  @@index([mentorshipSessionId])
+}
+
+model MentorshipFeedback {
+  id                  String            @id @default(uuid())
+  mentorshipSessionId String
+  mentorshipSession   MentorshipSession @relation(fields: [mentorshipSessionId], references: [id], onDelete: Cascade)
+  rating              Int               @default(5) // 1 - 5 stars
+  feedback            String
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+
+  @@index([mentorshipSessionId])
+}
+
+

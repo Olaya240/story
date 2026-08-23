@@ -1,131 +1,130 @@
 import { Request, Response } from "express";
 import { prisma } from "../database/prismaClient.js";
 
-// In-memory fallback state if PostgreSQL is offline or unseeded
-let memoryNotifications: Array<{
-  id: string;
-  userId: string;
-  type: string;
-  title: string;
-  body?: string;
-  link?: string;
-  read: boolean;
-  createdAt: string;
-}> = [
-  { id: "note-001", userId: "emp-001", type: "Recognition", title: "Rehab recognized Youssef", body: "Service Star badge awarded for Guest Delight.", read: false, createdAt: new Date(Date.now() - 12 * 60000).toISOString() },
-  { id: "note-002", userId: "emp-001", type: "Training", title: "Luxury Service Recovery due Friday", body: "Please complete your mandatory course module.", read: false, createdAt: new Date(Date.now() - 3600 * 1000).toISOString() },
-  { id: "note-003", userId: "emp-001", type: "Survey", title: "June Employee Pulse closes soon", body: "Your feedback matters. Takes 3 minutes.", read: true, createdAt: new Date(Date.now() - 86400 * 1000).toISOString() },
-  { id: "note-004", userId: "emp-001", type: "Promotion", title: "Career Promotion review approved", body: "Bassma Elmekkaoui was nominated for Rooms Lead.", read: true, createdAt: new Date(Date.now() - 172800 * 1000).toISOString() }
-];
-
-const db = prisma as any;
+async function resolveAuthUser(req: Request) {
+  const employeeId = req.user?.id;
+  if (!employeeId) return null;
+  return await prisma.user.findFirst({
+    where: { OR: [{ employeeId }, { id: employeeId }] }
+  });
+}
 
 export const listNotifications = async (req: Request, res: Response) => {
-  const userId = req.user?.id || "emp-001";
+  const user = await resolveAuthUser(req);
+  if (!user) return res.status(401).json({ error: "Unauthorized" });
+
   try {
-    const notifications = await db.notification.findMany({
-      where: { userId },
+    const notifications = await prisma.notification.findMany({
+      where: { userId: user.id },
       orderBy: { createdAt: "desc" },
       take: 100
     });
     return res.json({ data: notifications });
-  } catch {
-    const userNotes = memoryNotifications.filter(n => n.userId === userId || userId === "emp-001");
-    return res.json({ data: userNotes });
+  } catch (err) {
+    return res.status(500).json({ error: "Failed to fetch notifications" });
   }
 };
 
 export const markNotificationRead = async (req: Request, res: Response) => {
-  const userId = req.user?.id || "emp-001";
+  const user = await resolveAuthUser(req);
+  if (!user) return res.status(401).json({ error: "Unauthorized" });
   const id = req.params["id"] as string;
+
   try {
-    const updated = await db.notification.update({
+    const existing = await prisma.notification.findFirst({
+      where: { id, userId: user.id }
+    });
+    if (!existing) {
+      return res.status(404).json({ error: "Notification not found" });
+    }
+
+    const updated = await prisma.notification.update({
       where: { id },
       data: { read: true }
     });
     return res.json({ data: updated });
-  } catch {
-    memoryNotifications = memoryNotifications.map(n => n.id === id ? { ...n, read: true } : n);
-    const item = memoryNotifications.find(n => n.id === id);
-    return res.json({ data: item || { id, read: true } });
+  } catch (err) {
+    return res.status(500).json({ error: "Failed to mark notification as read" });
   }
 };
 
 export const markAllNotificationsRead = async (req: Request, res: Response) => {
-  const userId = req.user?.id || "emp-001";
+  const user = await resolveAuthUser(req);
+  if (!user) return res.status(401).json({ error: "Unauthorized" });
+
   try {
-    await db.notification.updateMany({
-      where: { userId, read: false },
+    await prisma.notification.updateMany({
+      where: { userId: user.id, read: false },
       data: { read: true }
     });
-    const notifications = await db.notification.findMany({
-      where: { userId },
+    const notifications = await prisma.notification.findMany({
+      where: { userId: user.id },
       orderBy: { createdAt: "desc" }
     });
     return res.json({ data: notifications });
-  } catch {
-    memoryNotifications = memoryNotifications.map(n => ({ ...n, read: true }));
-    return res.json({ data: memoryNotifications });
+  } catch (err) {
+    return res.status(500).json({ error: "Failed to mark all notifications as read" });
   }
 };
 
 export const deleteNotification = async (req: Request, res: Response) => {
+  const user = await resolveAuthUser(req);
+  if (!user) return res.status(401).json({ error: "Unauthorized" });
   const id = req.params["id"] as string;
+
   try {
-    await db.notification.delete({ where: { id } });
+    const existing = await prisma.notification.findFirst({
+      where: { id, userId: user.id }
+    });
+    if (!existing) {
+      return res.status(404).json({ error: "Notification not found" });
+    }
+
+    await prisma.notification.delete({ where: { id } });
     return res.json({ success: true });
-  } catch {
-    memoryNotifications = memoryNotifications.filter(n => n.id !== id);
-    return res.json({ success: true });
+  } catch (err) {
+    return res.status(500).json({ error: "Failed to delete notification" });
   }
 };
 
 export const clearAllNotifications = async (req: Request, res: Response) => {
-  const userId = req.user?.id || "emp-001";
+  const user = await resolveAuthUser(req);
+  if (!user) return res.status(401).json({ error: "Unauthorized" });
+
   try {
-    await db.notification.deleteMany({ where: { userId } });
+    await prisma.notification.deleteMany({ where: { userId: user.id } });
     return res.json({ success: true });
-  } catch {
-    memoryNotifications = [];
-    return res.json({ success: true });
+  } catch (err) {
+    return res.status(500).json({ error: "Failed to clear notifications" });
   }
 };
 
 export const getUnreadCount = async (req: Request, res: Response) => {
-  const userId = req.user?.id || "emp-001";
+  const user = await resolveAuthUser(req);
+  if (!user) return res.status(401).json({ error: "Unauthorized" });
+
   try {
-    const count = await db.notification.count({ where: { userId, read: false } });
+    const count = await prisma.notification.count({ where: { userId: user.id, read: false } });
     return res.json({ count });
-  } catch {
-    const count = memoryNotifications.filter(n => !n.read).length;
-    return res.json({ count });
+  } catch (err) {
+    return res.status(500).json({ error: "Failed to fetch unread count" });
   }
 };
 
 export const createNotificationForUser = async (
-  userId: string,
+  userIdOrEmployeeId: string,
   title: string,
   type: string,
   body?: string,
   link?: string
 ) => {
-  const newNote = {
-    id: `note-${Date.now()}`,
-    userId,
-    title,
-    type,
-    body,
-    link,
-    read: false,
-    createdAt: new Date().toISOString()
-  };
-  memoryNotifications.unshift(newNote);
+  const user = await prisma.user.findFirst({
+    where: { OR: [{ id: userIdOrEmployeeId }, { employeeId: userIdOrEmployeeId }] }
+  });
+  const targetUserId = user?.id || userIdOrEmployeeId;
 
-  try {
-    return await db.notification.create({
-      data: { userId, title, type, body, link }
-    });
-  } catch {
-    return newNote;
-  }
+  return await prisma.notification.create({
+    data: { userId: targetUserId, title, type, body, link }
+  });
 };
+

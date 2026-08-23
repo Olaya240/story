@@ -1,4 +1,5 @@
 import React, { useState, useRef, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { Upload, X, FileText, Image, Film, CheckCircle2, AlertCircle, Loader2 } from "lucide-react";
 import { uploadService } from "@/services/featureService";
 import { toast } from "sonner";
@@ -82,18 +83,18 @@ export default function FileUploadModal({
     if (e.dataTransfer.files.length) processFiles(e.dataTransfer.files);
   }, [processFiles]);
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
-      <div className="bg-white rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden">
+  return createPortal(
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 backdrop-blur-md p-4">
+      <div className="bg-white dark:bg-[#24231f] rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden border border-transparent dark:border-white/[0.10]">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-5 border-b border-gray-100">
+        <div className="flex items-center justify-between px-6 py-5 border-b border-gray-100 dark:border-white/[0.10]">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-[#FAF8F0] flex items-center justify-center">
               <Upload className="w-5 h-5 text-[#C9A227]" />
             </div>
-            <h2 className="text-base font-bold text-gray-900">{title}</h2>
+            <h2 className="text-base font-bold text-gray-900 dark:text-white">{title}</h2>
           </div>
-          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-400 transition-colors">
+          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-white/[0.08] text-gray-400 transition-colors">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -171,6 +172,7 @@ export default function FileUploadModal({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

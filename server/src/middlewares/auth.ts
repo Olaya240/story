@@ -13,27 +13,50 @@ declare global {
   }
 }
 
+import { prisma } from "../database/prismaClient.js";
+
 export const signToken = (user: AuthUser) =>
   jwt.sign({ sub: user.id, role: user.role }, env.JWT_SECRET, { expiresIn: "12h" });
 
-export const toAuthUser = (employeeId: string): AuthUser => {
-  const employee = employees.find((item) => item.id === employeeId);
-  if (!employee) {
+export const findAuthUserById = async (employeeId: string): Promise<AuthUser> => {
+  const dbUser = await prisma.user.findUnique({
+    where: { employeeId },
+    include: { employee: { include: { department: true } } }
+  });
+
+  if (dbUser && dbUser.employee) {
+    return {
+      id: dbUser.employee.id,
+      name: dbUser.employee.name,
+      email: dbUser.employee.email,
+      role: dbUser.role as Role,
+      department: dbUser.employee.department.name as any,
+      title: dbUser.employee.title,
+      avatar: dbUser.employee.avatar || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=256&q=80"
+    };
+  }
+
+  const emp = await prisma.employee.findUnique({
+    where: { id: employeeId },
+    include: { department: true, user: true }
+  });
+
+  if (!emp) {
     throw new ApiError(401, "Authenticated user no longer exists");
   }
 
   return {
-    id: employee.id,
-    name: employee.name,
-    email: employee.email,
-    role: employee.role,
-    department: employee.department,
-    title: employee.title,
-    avatar: employee.avatar
+    id: emp.id,
+    name: emp.name,
+    email: emp.email,
+    role: (emp.user?.role || "EMPLOYEE") as Role,
+    department: emp.department.name as any,
+    title: emp.title,
+    avatar: emp.avatar || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=256&q=80"
   };
 };
 
-export const authenticate = (req: Request, _res: Response, next: NextFunction) => {
+export const authenticate = async (req: Request, _res: Response, next: NextFunction) => {
   const header = req.headers.authorization;
   const token = header?.startsWith("Bearer ") ? header.slice(7) : undefined;
 
@@ -47,10 +70,10 @@ export const authenticate = (req: Request, _res: Response, next: NextFunction) =
     if (typeof decoded !== "object" || !decoded.sub || typeof decoded.sub !== "string") {
       throw new ApiError(401, "Invalid authentication token");
     }
-    req.user = toAuthUser(decoded.sub);
+    req.user = await findAuthUserById(decoded.sub);
     next();
-  } catch {
-    next(new ApiError(401, "Invalid or expired authentication token"));
+  } catch (err) {
+    next(err instanceof ApiError ? err : new ApiError(401, "Invalid or expired authentication token"));
   }
 };
 

@@ -1,7 +1,5 @@
-import {
-  analyticsSeries,
-  departmentPerformance,
-} from "@story/shared";
+
+
 import {
   Area,
   AreaChart,
@@ -172,92 +170,6 @@ export function SatisfactionGauge({ score = 4.8, max = 5.0 }: { score?: number; 
   );
 }
 
-/* ── Legacy charts (kept for Analytics page) ─────────────────── */
-const departmentColors = ["#1C2B4A", "#C9A84C", "#2E7D6B", "#C65F5F", "#6A7FDB"];
 
-export function ExperienceTrendChart() {
-  return (
-    <div className="bg-white rounded-xl border border-gray-100 p-5 h-72">
-      <h3 className="mb-4 text-base font-semibold text-gray-900">Experience trend</h3>
-      <ResponsiveContainer width="100%" height="85%">
-        <AreaChart data={analyticsSeries}>
-          <defs>
-            <linearGradient id="goldFill" x1="0" x2="0" y1="0" y2="1">
-              <stop offset="5%" stopColor="#C9A227" stopOpacity={0.3} />
-              <stop offset="95%" stopColor="#C9A227" stopOpacity={0} />
-            </linearGradient>
-          </defs>
-          <CartesianGrid strokeDasharray="3 3" stroke="#F3F4F6" />
-          <XAxis dataKey="month" tickLine={false} axisLine={false} tick={{ fontSize: 12, fill: "#9CA3AF" }} />
-          <YAxis tickLine={false} axisLine={false} tick={{ fontSize: 12, fill: "#9CA3AF" }} />
-          <Tooltip contentStyle={{ borderRadius: 8, border: "1px solid #E5E7EB", fontSize: 12 }} />
-          <Area type="monotone" dataKey="satisfaction" stroke="#C9A227" strokeWidth={2.5} fill="url(#goldFill)" />
-          <Area type="monotone" dataKey="recognition" stroke="#1C2B4A" strokeWidth={2} fill="transparent" />
-        </AreaChart>
-      </ResponsiveContainer>
-    </div>
-  );
-}
 
-export function DepartmentBarChart() {
-  return (
-    <div className="bg-white rounded-xl border border-gray-100 p-5 h-72">
-      <h3 className="mb-4 text-base font-semibold text-gray-900">Department performance</h3>
-      <ResponsiveContainer width="100%" height="85%">
-        <BarChart data={departmentPerformance}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#F3F4F6" />
-          <XAxis dataKey="department" tickLine={false} axisLine={false} tick={{ fontSize: 12, fill: "#9CA3AF" }} />
-          <YAxis tickLine={false} axisLine={false} tick={{ fontSize: 12, fill: "#9CA3AF" }} />
-          <Tooltip contentStyle={{ borderRadius: 8, border: "1px solid #E5E7EB", fontSize: 12 }} />
-          <Bar dataKey="score" radius={[5, 5, 0, 0]}>
-            {departmentPerformance.map((_, index) => (
-              <Cell key={index} fill={departmentColors[index % departmentColors.length]} />
-            ))}
-          </Bar>
-        </BarChart>
-      </ResponsiveContainer>
-    </div>
-  );
-}
-
-const surveyPieData = [
-  { name: "Highly Engaged", value: 62, color: "#C9A227" },
-  { name: "Satisfied",      value: 26, color: "#1C2B4A" },
-  { name: "Neutral",        value: 8,  color: "#9CA3AF" },
-  { name: "Needs Attention",value: 4,  color: "#E5E7EB" },
-];
-
-export function SurveyPieChart() {
-  return (
-    <div className="bg-white rounded-xl border border-gray-100 p-5">
-      <h3 className="mb-4 text-base font-semibold text-gray-900">Survey engagement breakdown</h3>
-      <ResponsiveContainer width="100%" height={220}>
-        <PieChart>
-          <Pie
-            data={surveyPieData}
-            cx="50%"
-            cy="50%"
-            innerRadius={50}
-            outerRadius={80}
-            dataKey="value"
-            paddingAngle={4}
-          >
-            {surveyPieData.map((entry, index) => (
-              <Cell key={index} fill={entry.color} />
-            ))}
-          </Pie>
-          <Tooltip contentStyle={{ borderRadius: 8, border: "1px solid #E5E7EB", fontSize: 12 }} />
-        </PieChart>
-      </ResponsiveContainer>
-      <div className="flex flex-wrap items-center justify-center gap-4 mt-2 text-xs text-gray-600">
-        {surveyPieData.map((item) => (
-          <div key={item.name} className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: item.color }} />
-            <span>{item.name} ({item.value}%)</span>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
 

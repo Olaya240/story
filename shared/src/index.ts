@@ -1,4 +1,6 @@
 export type Role = "ADMINISTRATOR" | "HR_MANAGER" | "DEPARTMENT_MANAGER" | "EMPLOYEE";
+export const recognitionCategories = ["Excellence", "Integrity", "Hospitality", "Innovation"] as const;
+export type RecognitionCategory = (typeof recognitionCategories)[number];
 
 export type Department =
   | "Rooms"
@@ -19,6 +21,9 @@ export type Employee = {
   title: string;
   location: string;
   avatar: string;
+  phone?: string;
+  biography?: string;
+  status?: string;
   satisfaction: number;
   trainingCompletion: number;
   recognitionScore: number;

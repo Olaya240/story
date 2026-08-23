@@ -26,8 +26,13 @@ COPY --from=base /app/node_modules ./node_modules
 COPY --from=base /app/server/dist ./server/dist
 COPY --from=base /app/server/package.json ./server/
 COPY --from=base /app/server/prisma ./server/prisma
+COPY --from=base /app/server/node_modules/.prisma ./server/node_modules/.prisma
 COPY --from=base /app/shared ./shared
 COPY --from=base /app/dist ./dist
 
-EXPOSE 4000
-CMD ["npm", "run", "start", "-w", "server"]
+# Railway injects PORT dynamically — default to 4000 if not set
+ENV PORT=4000
+
+# entrypoint: run DB migrations then start the server
+CMD ["sh", "-c", "cd server && npx prisma migrate deploy && cd .. && npm run start -w server"]
+

@@ -44,11 +44,14 @@ export const handleFileUpload = async (req: Request, res: Response) => {
       size: file.size
     });
 
-    // Persist upload record to database (use any cast until prisma generate runs)
-    try {
-      const record = await (prisma as any).fileUpload.create({
+    const user = await prisma.user.findFirst({
+      where: { OR: [{ employeeId: userId }, { id: userId }] }
+    });
+
+    if (user) {
+      const record = await prisma.fileUpload.create({
         data: {
-          userId,
+          userId: user.id,
           fileName: result.fileName,
           fileType: result.fileType,
           fileUrl: result.fileUrl,
@@ -56,10 +59,9 @@ export const handleFileUpload = async (req: Request, res: Response) => {
         }
       });
       return res.status(201).json({ ...result, id: record.id });
-    } catch {
-      // DB not available - still return result
-      return res.status(201).json({ ...result, id: `upload-${Date.now()}` });
     }
+
+    return res.status(201).json({ ...result, id: `upload-${Date.now()}` });
   } catch (error) {
     console.error("File upload error:", error);
     return res.status(500).json({ error: "Failed to upload file" });
@@ -71,16 +73,20 @@ export const listFileUploads = async (req: Request, res: Response) => {
     const userId = req.user?.id;
     if (!userId) return res.status(401).json({ error: "Unauthorized" });
 
-    try {
-      const files = await (prisma as any).fileUpload.findMany({
-        where: { userId },
-        orderBy: { createdAt: "desc" },
-        take: 50
-      });
-      return res.json({ data: files });
-    } catch {
+    const user = await prisma.user.findFirst({
+      where: { OR: [{ employeeId: userId }, { id: userId }] }
+    });
+
+    if (!user) {
       return res.json({ data: [] });
     }
+
+    const files = await prisma.fileUpload.findMany({
+      where: { userId: user.id },
+      orderBy: { createdAt: "desc" },
+      take: 50
+    });
+    return res.json({ data: files });
   } catch (error) {
     return res.status(500).json({ error: "Failed to fetch files" });
   }
@@ -91,14 +97,28 @@ export const deleteFileUpload = async (req: Request, res: Response) => {
     const userId = req.user?.id;
     if (!userId) return res.status(401).json({ error: "Unauthorized" });
 
+    const user = await prisma.user.findFirst({
+      where: { OR: [{ employeeId: userId }, { id: userId }] }
+    });
+    if (!user) return res.status(401).json({ error: "Unauthorized" });
+
     const id = req.params["id"] as string;
-    try {
-      await (prisma as any).fileUpload.delete({ where: { id } });
-    } catch {
-      // ignore if not found or DB offline
+
+    const file = await prisma.fileUpload.findFirst({
+      where: {
+        id,
+        ...(user.role === "ADMINISTRATOR" ? {} : { userId: user.id })
+      }
+    });
+
+    if (!file) {
+      return res.status(404).json({ error: "File upload not found" });
     }
+
+    await prisma.fileUpload.delete({ where: { id } });
     return res.json({ success: true });
   } catch (error) {
     return res.status(500).json({ error: "Failed to delete file" });
   }
 };
+

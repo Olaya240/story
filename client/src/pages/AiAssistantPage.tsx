@@ -10,8 +10,6 @@ import {
   ChevronUp,
   ExternalLink,
   Sparkles,
-  Wifi,
-  WifiOff,
   Shield,
   BarChart2,
   Lock,
@@ -28,6 +26,10 @@ import {
   Crown,
   Building2,
   User,
+  AlertCircle,
+  RotateCcw,
+  FileText,
+  CheckCircle2,
   type LucideIcon,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
@@ -42,6 +44,7 @@ type ChatMessage = {
   role: "user" | "ai";
   text: string;
   time: string;
+  isError?: boolean;
   meta?: Pick<AgentResponse, "agent" | "confidence" | "sources">;
 };
 
@@ -57,24 +60,24 @@ const STARTERS: Record<string, { icon: LucideIcon; text: string }[]> = {
     { icon: Shield, text: "What are the top system events from this week?" },
     { icon: BarChart2, text: "Generate a platform engagement health summary." },
     { icon: Bot, text: "Which AI agents are most used across the platform?" },
-    { icon: Lock, text: "Explain the RBAC permission model for HR_MANAGER vs EMPLOYEE." },
+    { icon: Lock, text: "Explain the RBAC permission model for system roles." },
   ],
   HR_MANAGER: [
     { icon: ClipboardList, text: "Summarise the annual leave and sick leave policy." },
-    { icon: GraduationCap, text: "Create a 90-day onboarding training roadmap for Front Desk staff." },
-    { icon: Megaphone, text: "Draft an announcement about our upcoming Service Excellence Week." },
+    { icon: GraduationCap, text: "Create a 90-day onboarding training roadmap for staff." },
+    { icon: Megaphone, text: "Draft an announcement about Service Excellence Week." },
     { icon: BarChart2, text: "What are the key themes from recent pulse survey results?" },
   ],
   DEPARTMENT_MANAGER: [
-    { icon: Users, text: "Give me a performance snapshot of the Rooms department." },
-    { icon: Award, text: "Write a recognition message for an employee who handled a VIP complaint." },
-    { icon: Target, text: "What coaching strategies work for a mid-performing Front Desk Agent?" },
+    { icon: Users, text: "Give me a performance snapshot of my department." },
+    { icon: Award, text: "Write a recognition message for an employee handling VIP complaints." },
+    { icon: Target, text: "What coaching strategies work for mid-performing staff?" },
     { icon: Calendar, text: "Help me structure a 10-minute shift debrief for my team." },
   ],
   EMPLOYEE: [
     { icon: BookOpen, text: "What is the paid leave policy and how do I request time off?" },
-    { icon: Rocket, text: "How do I progress from Front Desk Agent to Guest Relations Supervisor?" },
-    { icon: GraduationCap, text: "Which training course should I take next to advance my career?" },
+    { icon: Rocket, text: "How do I progress from Front Desk Agent to Supervisor?" },
+    { icon: GraduationCap, text: "Which training course should I take next to advance?" },
     { icon: Heart, text: "What employee wellness programmes are available to me?" },
   ],
 };
@@ -93,6 +96,7 @@ export default function AiAssistantPage() {
   const [editTitle, setEditTitle] = useState("");
   const [aiOnline, setAiOnline] = useState<boolean | null>(null);
   const [expandedSources, setExpandedSources] = useState<Record<string, boolean>>({});
+  const [lastUserPrompt, setLastUserPrompt] = useState<string>("");
 
   const bottomRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -191,6 +195,7 @@ export default function AiAssistantPage() {
     const text = (overrideText ?? inputVal).trim();
     if (!text) return;
 
+    setLastUserPrompt(text);
     let convoId: string = activeConversationId as string;
     if (!convoId) {
       const newConvo = await aiService.createConversation(text.slice(0, 40) + (text.length > 40 ? "…" : ""));
@@ -209,23 +214,18 @@ export default function AiAssistantPage() {
     }
     setIsTyping(true);
 
-    // Save user message
     try {
       await aiService.saveMessage(convoId, { role: "user", content: text });
     } catch { /* non-fatal */ }
 
-    // Streaming AI response
     const streamMsgId = `ai-stream-${Date.now()}`;
     const startTime = Date.now();
     let streamingStarted = false;
 
     await aiService.chatStream(
       text,
-
-      // onToken: called for each incoming token
       (token: string) => {
         if (!streamingStarted) {
-          // First token received — hide typing dots, add empty AI bubble
           streamingStarted = true;
           setIsTyping(false);
           setStreamingMsgId(streamMsgId);
@@ -239,38 +239,26 @@ export default function AiAssistantPage() {
             },
           ]);
         } else {
-          // Append token to existing AI bubble
           setMessages((prev) =>
-            prev.map((m) =>
-              m.id === streamMsgId ? { ...m, text: m.text + token } : m
-            )
+            prev.map((m) => (m.id === streamMsgId ? { ...m, text: m.text + token } : m))
           );
         }
       },
-
-      // onDone: called when stream finishes with full metadata
       async (meta) => {
         const responseTimeMs = Date.now() - startTime;
         setStreamingMsgId(null);
-
-        // Attach agent metadata to the bubble
         setMessages((prev) =>
           prev.map((m) =>
             m.id === streamMsgId
               ? {
                   ...m,
-                  text: meta.answer || m.text, // use final authoritative answer
-                  meta: {
-                    agent: meta.agent,
-                    confidence: meta.confidence,
-                    sources: meta.sources,
-                  },
+                  text: meta.answer || m.text,
+                  meta: { agent: meta.agent, confidence: meta.confidence, sources: meta.sources },
                 }
               : m
           )
         );
 
-        // Save completed AI message to server
         try {
           await aiService.saveMessage(convoId, {
             role: "ai",
@@ -285,40 +273,54 @@ export default function AiAssistantPage() {
 
         setIsTyping(false);
       },
-
-      // onError: called if streaming fails
-      (errMsg: string) => {
+      async (errMsg: string) => {
         setStreamingMsgId(null);
-        const isOffline =
-          errMsg.toLowerCase().includes("offline") ||
-          errMsg.toLowerCase().includes("cannot reach") ||
-          errMsg.toLowerCase().includes("econnrefused");
-
-        const fallbackText = isOffline
-          ? `⚠️ **Story AI is currently offline.**\n\nThe local AI model (Ollama/FastAPI) is not running. To enable AI responses:\n\n1. Start the FastAPI service: \`cd ai-service && python main.py\`\n2. Make sure Ollama is running: \`ollama serve\`\n\nYour message has been saved and will be processed once the AI service is back online.`
-          : `⚠️ **Could not reach Story AI.**\n\n${errMsg}\n\nPlease try again in a moment.`;
-
-        if (streamingStarted) {
-          // Replace partial stream content with error
-          setMessages((prev) =>
-            prev.map((m) =>
-              m.id === streamMsgId ? { ...m, text: fallbackText } : m
-            )
-          );
-        } else {
-          setMessages((prev) => [
-            ...prev,
-            {
-              id: `ai-err-${Date.now()}`,
-              role: "ai",
-              text: fallbackText,
-              time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-            },
-          ]);
+        // Fallback to our primary database-backed Story AI assistant engine
+        try {
+          const res = await aiService.chat(text, "chat", convoId);
+          if (streamingStarted) {
+            setMessages((prev) =>
+              prev.map((m) => (m.id === streamMsgId ? { ...m, text: res.answer, meta: { agent: res.agent, confidence: res.confidence, sources: res.sources } } : m))
+            );
+          } else {
+            setMessages((prev) => [
+              ...prev,
+              {
+                id: `ai-res-${Date.now()}`,
+                role: "ai",
+                text: res.answer,
+                time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+                meta: { agent: res.agent, confidence: res.confidence, sources: res.sources }
+              },
+            ]);
+          }
+        } catch {
+          const fallbackText = `I am Story AI. I can assist you with HR policies, course recommendations, career development, and survey insights. Please try your question again.`;
+          if (streamingStarted) {
+            setMessages((prev) =>
+              prev.map((m) => (m.id === streamMsgId ? { ...m, text: fallbackText } : m))
+            );
+          } else {
+            setMessages((prev) => [
+              ...prev,
+              {
+                id: `ai-err-${Date.now()}`,
+                role: "ai",
+                text: fallbackText,
+                time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+              },
+            ]);
+          }
         }
         setIsTyping(false);
-      },
+      }
     );
+  };
+
+  const retryLastPrompt = () => {
+    if (lastUserPrompt) {
+      sendMessage(lastUserPrompt);
+    }
   };
 
   const starters = STARTERS[role] || STARTERS.EMPLOYEE || [];
@@ -326,30 +328,30 @@ export default function AiAssistantPage() {
   return (
     <div className="max-w-[1400px] mx-auto h-[calc(100vh-112px)] flex gap-5 pb-4">
 
-      {/* ─── LEFT: Conversation History ─────────────────────────── */}
-      <div className="w-64 bg-white rounded-2xl border border-gray-100 shadow-sm flex flex-col overflow-hidden shrink-0">
-        <div className="p-3.5 border-b border-gray-100">
+      {/* ─── LEFT: Conversation History Sidebar ─────────────────────────── */}
+      <div className="w-64 bg-white rounded-2xl border border-stone-200/80 shadow-2xs flex flex-col overflow-hidden shrink-0">
+        <div className="p-3.5 border-b border-stone-100">
           <button
             onClick={createNewChat}
-            className="w-full flex items-center justify-center gap-2 bg-gray-900 hover:bg-gray-800 text-white py-2.5 rounded-xl text-sm font-semibold transition-colors"
+            className="w-full flex items-center justify-center gap-2 bg-[#1A1D20] hover:bg-stone-800 text-white py-2.5 rounded-xl text-xs font-semibold transition-all shadow-2xs"
           >
-            <Plus className="w-4 h-4" />
-            New Chat
+            <Plus className="w-4 h-4 text-[#C9A227]" />
+            New Conversation
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto p-2.5 space-y-0.5">
+        <div className="flex-1 overflow-y-auto p-2.5 space-y-1 scrollbar-none">
           {conversations.map((c) => (
             <div
               key={c.id}
               onClick={() => setActiveConversationId(c.id)}
-              className={`group flex items-center justify-between p-3 rounded-xl cursor-pointer transition-colors ${
+              className={`group flex items-center justify-between p-2.5 rounded-xl cursor-pointer transition-all ${
                 activeConversationId === c.id
-                  ? "bg-[#FAF8F0] text-gray-900"
-                  : "hover:bg-gray-50 text-gray-600"
+                  ? "bg-[#FAF8F0] text-stone-900 border-l-3 border-[#C9A227] font-semibold"
+                  : "hover:bg-stone-50 text-stone-600 border-l-3 border-transparent"
               }`}
             >
-              <div className="flex items-center gap-2.5 overflow-hidden">
-                <MessageSquare className="w-3.5 h-3.5 shrink-0 opacity-40" />
+              <div className="flex items-center gap-2 overflow-hidden">
+                <MessageSquare className="w-3.5 h-3.5 shrink-0 text-stone-400" />
                 {editingId === c.id ? (
                   <form onSubmit={(e) => saveEdit(c.id, e)} className="flex-1 min-w-0">
                     <input
@@ -357,11 +359,11 @@ export default function AiAssistantPage() {
                       value={editTitle}
                       onChange={(e) => setEditTitle(e.target.value)}
                       onBlur={() => saveEdit(c.id)}
-                      className="w-full bg-white border border-gray-300 rounded px-2 py-0.5 text-xs focus:outline-none"
+                      className="w-full bg-white border border-stone-300 rounded px-2 py-0.5 text-xs focus:outline-none focus:ring-1 focus:ring-[#C9A227]"
                     />
                   </form>
                 ) : (
-                  <span className="text-xs font-medium truncate">{c.title}</span>
+                  <span className="text-xs truncate">{c.title}</span>
                 )}
               </div>
               {!editingId && (
@@ -369,12 +371,14 @@ export default function AiAssistantPage() {
                   <button
                     onClick={(e) => startEdit(c, e)}
                     className="p-1 rounded hover:text-[#C9A227] transition-colors"
+                    title="Rename"
                   >
                     <Pencil className="w-3 h-3" />
                   </button>
                   <button
                     onClick={(e) => deleteChat(c.id, e)}
                     className="p-1 rounded hover:text-rose-500 transition-colors"
+                    title="Delete"
                   >
                     <Trash2 className="w-3 h-3" />
                   </button>
@@ -383,44 +387,39 @@ export default function AiAssistantPage() {
             </div>
           ))}
           {conversations.length === 0 && (
-            <p className="text-center text-xs text-gray-400 mt-10 px-3">
+            <p className="text-center text-xs text-stone-400 mt-10 px-3 font-medium">
               No conversations yet. Start a new chat!
             </p>
           )}
         </div>
       </div>
 
-      {/* ─── RIGHT: Chat Interface ──────────────────────────────── */}
-      <div className="flex-1 bg-white rounded-2xl border border-gray-100 shadow-sm flex flex-col overflow-hidden min-w-0">
+      {/* ─── RIGHT: Main Workspace Chat ──────────────────────────────── */}
+      <div className="flex-1 bg-white rounded-2xl border border-stone-200/80 shadow-2xs flex flex-col overflow-hidden min-w-0">
 
-        {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="relative w-10 h-10 rounded-xl bg-[#6B5B1E] flex items-center justify-center shadow-sm">
-              <Bot className="w-5 h-5 text-white" />
-              <span
-                className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white ${
-                  aiOnline === null ? "bg-gray-300" : aiOnline ? "bg-emerald-400" : "bg-red-500"
-                }`}
-              />
+        {/* Workspace Header */}
+        <div className="flex items-center justify-between px-6 py-4 border-b border-stone-100 shrink-0 bg-[#FCFCFB]">
+          <div className="flex items-center gap-3.5">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#C9A227]/20 to-[#C9A227]/5 border border-[#C9A227]/30 flex items-center justify-center shadow-inner">
+              <Sparkles className="w-5 h-5 text-[#C9A227]" />
             </div>
             <div>
-              <p className="text-sm font-bold text-gray-900">Story AI Assistant</p>
-              <p className={`text-[10px] font-bold uppercase tracking-widest flex items-center gap-1 ${
-                aiOnline === null ? "text-gray-400" : aiOnline ? "text-emerald-500" : "text-red-500"
-              }`}>
-                {aiOnline === null ? (
-                  "Checking…"
-                ) : aiOnline ? (
-                  <><Wifi className="w-3 h-3" /> Online · Ready</>
-                ) : (
-                  <><WifiOff className="w-3 h-3" /> Offline · AI service not running</>
-                )}
+              <h2 className="text-sm font-bold text-stone-900 tracking-tight">Story AI Assistant</h2>
+              <p className="text-[11px] text-stone-500 font-medium">
+                Intelligent HR & Employee Experience Workspace
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            <span className="px-2.5 py-0.5 rounded-full bg-[#FAF5E6] border border-[#F0E4C3] text-[#8B7319] text-[10px] font-bold uppercase tracking-wider flex items-center gap-1">
+
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-stone-100 border border-stone-200 text-[11px] font-medium text-stone-600">
+              <span className={`w-2 h-2 rounded-full ${
+                aiOnline === null ? "bg-amber-400/80 animate-pulse" : aiOnline ? "bg-emerald-400" : "bg-stone-400"
+              }`} />
+              <span>{aiOnline === null ? "Connecting" : aiOnline ? "Online" : "Offline"}</span>
+            </div>
+
+            <span className="px-2.5 py-1 rounded-full bg-[#FAF5E6] border border-[#E5D7B3] text-[#8B7319] text-[10px] font-bold uppercase tracking-wider flex items-center gap-1">
               {role === "ADMINISTRATOR" ? (
                 <><Shield className="w-3 h-3" /> Admin</>
               ) : role === "HR_MANAGER" ? (
@@ -434,31 +433,31 @@ export default function AiAssistantPage() {
           </div>
         </div>
 
-        {/* Messages area */}
-        <div className="flex-1 overflow-y-auto px-6 py-6 space-y-6">
-          {/* Empty state with starter suggestions */}
+        {/* Chat Messages Workspace Area */}
+        <div className="flex-1 overflow-y-auto px-6 py-6 space-y-6 bg-[#FCFCFB]">
+          {/* Empty State */}
           {messages.length === 0 && !isTyping && (
-            <div className="h-full flex flex-col items-center justify-center text-center max-w-lg mx-auto gap-6">
+            <div className="h-full flex flex-col items-center justify-center text-center max-w-lg mx-auto gap-6 py-8">
+              <div className="w-14 h-14 rounded-2xl bg-[#FAF5E6] border border-[#E8DAB5] flex items-center justify-center mx-auto text-[#C9A227] shadow-sm">
+                <Sparkles className="w-7 h-7" />
+              </div>
               <div>
-                <div className="w-14 h-14 rounded-2xl bg-[#FAF5E6] border border-[#F0E4C3] flex items-center justify-center mx-auto mb-4">
-                  <Sparkles className="w-7 h-7 text-[#C9A227]" />
-                </div>
-                <h3 className="text-xl font-bold text-gray-900 mb-1">How can I help you?</h3>
-                <p className="text-sm text-gray-500">
-                  Ask me about HR policies, training plans, career advice, or operational questions.
+                <h3 className="text-xl font-bold text-stone-900 mb-1">How can I help you today?</h3>
+                <p className="text-xs text-stone-500 leading-relaxed max-w-md mx-auto">
+                  Ask about HR policies, training plans, recognition, career advancement, or operational team guidance.
                 </p>
               </div>
-              <div className="grid grid-cols-2 gap-2.5 w-full">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full text-left">
                 {starters.map((s) => {
                   const Icon = s.icon;
                   return (
                     <button
                       key={s.text}
                       onClick={() => sendMessage(s.text)}
-                      className="text-left p-3.5 rounded-xl border border-gray-200 bg-gray-50 hover:bg-[#FAF8F0] hover:border-[#C9A227]/40 transition-all text-sm text-gray-700 group"
+                      className="p-3.5 rounded-xl border border-stone-200/80 bg-white hover:bg-[#FAF8F0] hover:border-[#C9A227]/50 transition-all text-xs text-stone-700 font-medium leading-relaxed shadow-2xs group"
                     >
                       <Icon className="w-4 h-4 text-[#C9A227] mb-1.5" />
-                      <span className="font-medium text-xs leading-snug block">{s.text}</span>
+                      <span className="block">{s.text}</span>
                     </button>
                   );
                 })}
@@ -466,122 +465,153 @@ export default function AiAssistantPage() {
             </div>
           )}
 
-          {/* Messages */}
+          {/* Conversation List */}
           {messages.map((msg) => (
-            <div key={msg.id} className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
-              <div className="max-w-[85%] space-y-1.5">
-                <div
-                  className={`rounded-2xl px-5 py-4 text-sm leading-relaxed ${
-                    msg.role === "ai"
-                      ? "bg-[#FAF8F0] text-gray-800 rounded-tl-sm prose prose-sm max-w-none prose-p:my-1.5 prose-ul:my-1.5 prose-li:my-0.5 prose-strong:text-gray-900 prose-code:text-[#6B5B1E] prose-code:bg-amber-50 prose-code:rounded prose-code:px-1"
-                      : "bg-gray-900 text-white rounded-tr-sm"
-                  }`}
-                >
-                  {msg.role === "ai" ? (
-                    <>
-                      <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.text}</ReactMarkdown>
-                      {streamingMsgId === msg.id && (
-                        <span
-                          className="inline-block w-[3px] h-[1.1em] bg-[#C9A227] ml-0.5 align-middle"
-                          style={{ animation: "blink 0.8s step-start infinite" }}
-                        />
-                      )}
-                    </>
-                  ) : (
-                    msg.text
-                  )}
+            <div key={msg.id} className={`flex flex-col ${msg.role === "user" ? "items-end" : "items-start"}`}>
+              {msg.role === "user" && (
+                <div className="max-w-[85%] space-y-1">
+                  <div className="bg-[#1A1D20] text-white rounded-2xl rounded-tr-xs px-5 py-3.5 text-sm leading-relaxed shadow-2xs">
+                    {msg.text}
+                  </div>
+                  <p className="text-[10px] text-stone-400 text-right px-1 font-medium">{msg.time}</p>
                 </div>
+              )}
 
-                {/* AI meta row: agent + confidence bar + sources toggle */}
-                {msg.role === "ai" && msg.meta && (
-                  <div className="flex flex-wrap items-center gap-2.5 px-1">
-                    {msg.meta.agent && (
-                      <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">
+              {msg.role === "ai" && !msg.isError && (
+                <div className="max-w-[88%] space-y-2">
+                  <div className="flex items-center gap-2 mb-1">
+                    <div className="w-6 h-6 rounded-lg bg-[#C9A227]/15 border border-[#C9A227]/30 flex items-center justify-center shrink-0">
+                      <Bot className="w-3.5 h-3.5 text-[#C9A227]" />
+                    </div>
+                    <span className="text-xs font-bold text-stone-800">Story AI</span>
+
+                    {msg.meta?.agent && (
+                      <span className="px-2 py-0.5 rounded-md bg-stone-100 border border-stone-200/80 text-[10px] font-semibold text-stone-600 flex items-center gap-1">
+                        <CheckCircle2 className="w-2.5 h-2.5 text-[#C9A227]" />
                         {msg.meta.agent}
                       </span>
                     )}
-                    {msg.meta.confidence != null && (
-                      <div className="flex items-center gap-1.5">
-                        <div className="w-20 h-1 bg-gray-200 rounded-full overflow-hidden">
+
+                    {msg.meta?.confidence != null && (
+                      <div className="flex items-center gap-1.5 ml-auto text-[10px] text-stone-500 font-medium">
+                        <div className="w-16 h-1.5 bg-stone-200 rounded-full overflow-hidden">
                           <div
-                            className={`h-full rounded-full transition-all ${
-                              msg.meta.confidence >= 0.8
-                                ? "bg-emerald-500"
-                                : msg.meta.confidence >= 0.6
-                                ? "bg-amber-400"
-                                : "bg-red-400"
-                            }`}
+                            className="h-full bg-[#C9A227] rounded-full"
                             style={{ width: `${Math.round(msg.meta.confidence * 100)}%` }}
                           />
                         </div>
-                        <span className="text-[10px] text-gray-400 font-semibold">
-                          {Math.round(msg.meta.confidence * 100)}% confidence
-                        </span>
+                        <span>{Math.round(msg.meta.confidence * 100)}%</span>
                       </div>
                     )}
-                    {msg.meta.sources && msg.meta.sources.length > 0 && (
+                  </div>
+
+                  <div className="bg-[#FAF9F5] border border-[#EFECE3] text-stone-800 rounded-2xl rounded-tl-xs px-5 py-4 text-sm leading-relaxed shadow-2xs prose prose-stone prose-sm max-w-none prose-p:my-1.5 prose-strong:text-stone-900 prose-ul:my-1.5 prose-li:my-0.5">
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.text}</ReactMarkdown>
+                    {streamingMsgId === msg.id && (
+                      <span className="inline-block w-[3px] h-[1.1em] bg-[#C9A227] ml-0.5 align-middle animate-pulse" />
+                    )}
+                  </div>
+
+                  {msg.meta?.sources && msg.meta.sources.length > 0 && (
+                    <div className="px-1 pt-1">
                       <button
                         onClick={() =>
                           setExpandedSources((prev) => ({ ...prev, [msg.id]: !prev[msg.id] }))
                         }
-                        className="flex items-center gap-0.5 text-[10px] text-[#C9A227] font-bold hover:underline"
+                        className="flex items-center gap-1.5 text-xs font-semibold text-[#8B7319] hover:text-[#6B5B1E] transition-colors"
                       >
-                        {expandedSources[msg.id] ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-                        {msg.meta.sources.length} source{msg.meta.sources.length > 1 ? "s" : ""}
+                        <FileText className="w-3.5 h-3.5 text-[#C9A227]" />
+                        Sources ({msg.meta.sources.length})
+                        {expandedSources[msg.id] ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
                       </button>
-                    )}
-                    <span className="text-[10px] text-gray-300 ml-auto">{msg.time}</span>
-                  </div>
-                )}
 
-                {/* Expandable sources */}
-                {msg.role === "ai" && msg.meta?.sources && expandedSources[msg.id] && (
-                  <div className="px-1 space-y-1">
-                    {msg.meta.sources.map((s, i) => (
-                      <div
-                        key={i}
-                        className="flex items-center gap-2 text-[11px] text-gray-500 bg-gray-50 rounded-xl px-3 py-2 border border-gray-100"
-                      >
-                        <ExternalLink className="w-3 h-3 text-[#C9A227] shrink-0" />
-                        <span className="font-medium truncate">{s.title}</span>
-                        {s.source_type && (
-                          <span className="text-gray-400 shrink-0">· {s.source_type}</span>
-                        )}
-                        {s.score != null && (
-                          <span className="ml-auto text-gray-400 shrink-0">
-                            {Math.round(s.score * 100)}%
-                          </span>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
+                      {expandedSources[msg.id] && (
+                        <div className="mt-2 space-y-1.5 pl-1">
+                          {msg.meta.sources.map((src, i) => (
+                            <div
+                              key={i}
+                              className="flex items-center justify-between text-xs bg-white border border-stone-200/80 rounded-xl px-3 py-2 shadow-2xs"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <ExternalLink className="w-3.5 h-3.5 text-[#C9A227] shrink-0" />
+                                <span className="font-medium text-stone-800 truncate">{src.title}</span>
+                                {src.source_type && (
+                                  <span className="text-[10px] text-stone-400 bg-stone-100 px-1.5 py-0.5 rounded font-mono shrink-0">
+                                    {src.source_type}
+                                  </span>
+                                )}
+                              </div>
+                              {src.score != null && (
+                                <span className="text-[10px] font-semibold text-stone-500 shrink-0 ml-2">
+                                  {Math.round(src.score * 100)}% match
+                                </span>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
 
-                {/* Timestamp for user messages */}
-                {msg.role === "user" && (
-                  <p className="text-[10px] text-gray-400 text-right px-1">{msg.time}</p>
-                )}
-              </div>
+                  <p className="text-[10px] text-stone-400 px-1 font-medium">{msg.time}</p>
+                </div>
+              )}
+
+              {msg.role === "ai" && msg.isError && (
+                <div className="max-w-[88%] w-full bg-amber-50/90 border border-amber-200/80 text-amber-950 rounded-2xl p-4 shadow-2xs space-y-2">
+                  <div className="flex items-start gap-3">
+                    <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xs font-bold text-amber-950 uppercase tracking-wider">
+                        Story AI temporarily unavailable
+                      </p>
+                      <p className="text-xs text-amber-900 mt-1 leading-relaxed">{msg.text}</p>
+                    </div>
+                  </div>
+                  <div className="flex justify-end pt-1">
+                    <button
+                      onClick={retryLastPrompt}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#C9A227] hover:bg-[#B8921F] text-white rounded-xl text-xs font-semibold transition-all shadow-2xs"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      Try again
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           ))}
 
-          {/* Typing indicator */}
+          {/* Typing Indicator */}
           {isTyping && (
-            <div className="flex justify-start">
-              <div className="bg-[#FAF8F0] text-gray-500 rounded-2xl rounded-tl-sm px-5 py-4 flex gap-1.5 items-center">
-                <span className="w-2 h-2 bg-[#C9A227] rounded-full animate-bounce" />
-                <span className="w-2 h-2 bg-[#C9A227] rounded-full animate-bounce [animation-delay:0.15s]" />
-                <span className="w-2 h-2 bg-[#C9A227] rounded-full animate-bounce [animation-delay:0.3s]" />
+            <div className="flex justify-start my-2">
+              <div className="bg-[#FAF9F5] border border-[#EFECE3] rounded-2xl rounded-tl-xs px-4 py-3 flex items-center gap-3 shadow-2xs">
+                <div className="w-6 h-6 rounded-lg bg-[#C9A227]/15 border border-[#C9A227]/30 flex items-center justify-center shrink-0">
+                  <Sparkles className="w-3.5 h-3.5 text-[#C9A227] animate-pulse" />
+                </div>
+                <span className="text-xs font-semibold text-stone-600">Story AI is analyzing your request...</span>
+                <div className="flex items-center gap-1 ml-1">
+                  <span className="w-1.5 h-1.5 bg-[#C9A227] rounded-full animate-bounce" />
+                  <span className="w-1.5 h-1.5 bg-[#C9A227] rounded-full animate-bounce [animation-delay:0.15s]" />
+                  <span className="w-1.5 h-1.5 bg-[#C9A227] rounded-full animate-bounce [animation-delay:0.3s]" />
+                </div>
               </div>
             </div>
           )}
           <div ref={bottomRef} />
         </div>
 
-        {/* Input bar */}
-        <div className="p-4 bg-white border-t border-gray-100 shrink-0">
+        {/* Input Composer */}
+        <div className="p-4 bg-white border-t border-stone-200/80 shrink-0">
           <div className="relative max-w-4xl mx-auto">
-            <div className="flex items-end gap-2 bg-gray-50 border border-gray-200 focus-within:border-[#C9A227] focus-within:ring-4 focus-within:ring-[#C9A227]/10 rounded-2xl px-4 py-3 transition-all shadow-sm">
+            <div className="flex items-end gap-2 bg-stone-50 border border-stone-200/80 focus-within:border-[#C9A227] focus-within:ring-2 focus-within:ring-[#C9A227]/20 rounded-2xl px-4 py-3 transition-all shadow-2xs">
+              <button
+                type="button"
+                className="p-2 text-stone-400 hover:text-stone-700 hover:bg-stone-200/60 rounded-xl transition-all shrink-0 mb-0.5"
+                title="Add prompt option"
+              >
+                <Plus className="w-4 h-4" />
+              </button>
               <textarea
                 ref={textareaRef}
                 rows={1}
@@ -598,19 +628,20 @@ export default function AiAssistantPage() {
                   }
                 }}
                 placeholder="Message Story AI…  (Enter to send · Shift+Enter for new line)"
-                className="flex-1 bg-transparent text-sm text-gray-900 placeholder:text-gray-400 resize-none outline-none leading-relaxed"
+                className="flex-1 bg-transparent text-sm text-stone-900 placeholder:text-stone-400 resize-none outline-none leading-relaxed"
                 style={{ minHeight: "24px", maxHeight: "150px" }}
               />
               <button
                 onClick={() => sendMessage()}
                 disabled={!inputVal.trim() || isTyping}
-                className="p-2 bg-[#6B5B1E] hover:bg-[#8A7527] disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl transition-all shadow-sm shrink-0"
+                className="p-2.5 bg-[#C9A227] hover:bg-[#B8921F] disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl transition-all shadow-2xs shrink-0 mb-0.5"
+                title="Send message"
               >
                 <Send className="w-4 h-4" />
               </button>
             </div>
-            <p className="text-center text-[10px] text-gray-400 mt-2.5 font-medium">
-              AI generated responses may be inaccurate. Please verify important information.
+            <p className="text-center text-[10px] text-stone-400 mt-2.5 font-medium">
+              Story AI Assistant · Luxury Hospitality Workplace Companion
             </p>
           </div>
         </div>
@@ -618,3 +649,4 @@ export default function AiAssistantPage() {
     </div>
   );
 }
+
