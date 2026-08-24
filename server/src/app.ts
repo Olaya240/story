@@ -23,8 +23,29 @@ type CreateAppOptions = {
 export const createApp = ({ configureStatic }: CreateAppOptions = {}) => {
   const app = express();
 
+  const allowedOrigins = env.CLIENT_ORIGIN
+    ? env.CLIENT_ORIGIN.split(",").map((o) => o.trim())
+    : ["http://localhost:5173"];
+
   app.use(helmet());
-  app.use(cors({ origin: env.CLIENT_ORIGIN || "*", credentials: true }));
+  app.use(
+    cors({
+      origin: (origin, callback) => {
+        // Allow requests with no origin (mobile apps, curl, server-to-server, health checks)
+        if (!origin) return callback(null, true);
+        if (env.NODE_ENV !== "production") {
+          return callback(null, true);
+        }
+        if (allowedOrigins.includes(origin) || allowedOrigins.includes("*")) {
+          return callback(null, true);
+        }
+        return callback(new Error(`CORS policy violation: Origin ${origin} not allowed`));
+      },
+      credentials: true,
+      methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+      allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With"]
+    })
+  );
   app.use(express.json({ limit: "5mb" }));
   app.use(morgan(env.NODE_ENV === "production" ? "combined" : "dev"));
   app.use(rateLimiter(1000, 15 * 60 * 1000));

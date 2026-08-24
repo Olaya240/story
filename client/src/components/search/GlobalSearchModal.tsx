@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { Search, X, User, Newspaper, GraduationCap, ArrowRight, Sparkles, Command } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { api } from "@/services/api";
 
 interface GlobalSearchModalProps {
   isOpen: boolean;
@@ -46,10 +47,9 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({ isOpen, on
     const timer = setTimeout(async () => {
       setLoading(true);
       try {
-        const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
-        if (res.ok) {
-          const data = await res.json();
-          setResults(data);
+        const res = await api.get(`/search?q=${encodeURIComponent(query)}`);
+        if (res.data) {
+          setResults(res.data);
         }
       } catch {
         // fallback gracefully

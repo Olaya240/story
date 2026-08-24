@@ -1,6 +1,9 @@
 import { app } from "./app.js";
 import { env } from "./config/env.js";
 
-app.listen(env.PORT, () => {
-  console.log(`Story Connect API listening on http://localhost:${env.PORT}`);
+const PORT = env.PORT || 4000;
+const HOST = "0.0.0.0";
+
+app.listen(PORT, HOST, () => {
+  console.log(`Story Connect API listening on http://${HOST}:${PORT}`);
 });
