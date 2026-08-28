@@ -7,15 +7,16 @@ REPO_ROOT="$(cd "$SCRIPT_DIR" && pwd)"
 
 echo "Building from repo root: $REPO_ROOT"
 
-# 1. Build shared types — use -p (not -b) to always emit regardless of incremental cache
+# 1. Build shared types — clean stale cache first to force fresh declaration emit
 echo "=== Building @story/shared ==="
 cd "$REPO_ROOT/shared"
-npx tsc -p tsconfig.json
+# Remove any stale build artifacts from Vercel's restored build cache
+rm -rf dist tsconfig.tsbuildinfo
+npx tsc -b tsconfig.json
 echo "Shared dist files:"
-ls -la "$REPO_ROOT/shared/dist/" || echo "WARNING: shared/dist not found!"
+ls -la "$REPO_ROOT/shared/dist/"
 
 # 2. Copy shared into server/node_modules so TypeScript can resolve @story/shared
-# Use a direct copy (not symlink) to avoid any filesystem resolution issues on Vercel
 echo "=== Installing @story/shared into server/node_modules ==="
 mkdir -p "$REPO_ROOT/server/node_modules/@story"
 rm -rf "$REPO_ROOT/server/node_modules/@story/shared"
