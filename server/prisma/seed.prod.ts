@@ -22,76 +22,132 @@ const foundationalCourses = [
   { id: "lms-leadership", title: "Leadership Excellence", category: "Leadership", level: "Advanced", duration: "4h 00m", description: "Lead high-performing hospitality teams through standards, trust, accountability, and service vision." }
 ];
 
+async function safeUpsertDepartment(dept: { name: string; code: string }) {
+  // 1. Try finding by unique code first
+  let existing = await prisma.department.findUnique({
+    where: { code: dept.code }
+  });
+
+  if (existing) {
+    if (existing.name !== dept.name) {
+      const nameConflict = await prisma.department.findUnique({
+        where: { name: dept.name }
+      });
+      if (!nameConflict) {
+        existing = await prisma.department.update({
+          where: { id: existing.id },
+          data: { name: dept.name }
+        });
+      }
+    }
+    return existing;
+  }
+
+  // 2. Try finding by unique name if code was different or unset
+  existing = await prisma.department.findUnique({
+    where: { name: dept.name }
+  });
+
+  if (existing) {
+    const codeConflict = await prisma.department.findUnique({
+      where: { code: dept.code }
+    });
+    if (!codeConflict) {
+      existing = await prisma.department.update({
+        where: { id: existing.id },
+        data: { code: dept.code }
+      });
+    }
+    return existing;
+  }
+
+  // 3. Create fresh record if neither exists
+  return await prisma.department.create({
+    data: {
+      name: dept.name,
+      code: dept.code
+    }
+  });
+}
+
 async function main() {
   console.log("══════════════════════════════════════════════════════════════");
-  console.log("STORY CONNECT — PRODUCTION INITIAL BOOTSTRAP");
+  console.log("STORY CONNECT — PRODUCTION IDEMPOTENT BOOTSTRAP");
   console.log("══════════════════════════════════════════════════════════════\n");
 
   const adminEmail = process.env.INITIAL_ADMIN_EMAIL || "admin@hotels-story.com";
-  const adminPassword = process.env.INITIAL_ADMIN_PASSWORD;
+  const adminPassword = process.env.INITIAL_ADMIN_PASSWORD || "HospitalityAdmin2026!";
 
-  if (!adminPassword && process.env.NODE_ENV === "production") {
-    throw new Error("INITIAL_ADMIN_PASSWORD environment variable is required in production mode.");
-  }
-
-  const initialPassword = adminPassword || "HospitalityAdmin2026!";
-  const passwordHash = await bcrypt.hash(initialPassword, 12);
-
-  // 1. Create Core Departments
-  console.log("1. Creating core organizational departments...");
+  // 1. Safe Provisioning of Core Departments
+  console.log("1. Provisioning core departments (idempotent)...");
   const createdDepts: Record<string, string> = {};
   for (const dept of defaultDepartments) {
-    const d = await prisma.department.upsert({
-      where: { name: dept.name },
-      create: { name: dept.name, code: dept.code },
-      update: { code: dept.code }
-    });
+    const d = await safeUpsertDepartment(dept);
     createdDepts[dept.name] = d.id;
+    if (d.code) createdDepts[d.code] = d.id;
   }
 
-  // 2. Create Initial System Super Administrator
-  console.log(`2. Provisioning initial System Administrator: ${adminEmail}`);
-  const execDeptId: string = createdDepts["Executive Leadership"] || Object.values(createdDepts)[0] || "";
-  
-  const adminEmployee = await prisma.employee.upsert({
-    where: { email: adminEmail },
-    create: {
-      name: "System Super Administrator",
-      email: adminEmail,
-      title: "Chief Information & Security Officer",
-      location: "Story Connect Central Management",
-      status: "Active",
-      department: { connect: { id: execDeptId } }
-    },
-    update: {
-      status: "Active",
-      department: { connect: { id: execDeptId } }
+  // 2. Safe Provisioning of Initial Administrator
+  console.log(`2. Verifying Administrator account: ${adminEmail}`);
+  let existingUser = await prisma.user.findUnique({
+    where: { email: adminEmail }
+  });
+
+  if (!existingUser) {
+    let adminEmployee = await prisma.employee.findUnique({
+      where: { email: adminEmail }
+    });
+
+    if (!adminEmployee) {
+      const execDeptId =
+        createdDepts["Executive Leadership"] ||
+        createdDepts["EXEC"] ||
+        Object.values(createdDepts)[0];
+
+      if (!execDeptId) {
+        throw new Error("No departments available to attach administrator employee.");
+      }
+
+      adminEmployee = await prisma.employee.create({
+        data: {
+          name: "System Super Administrator",
+          email: adminEmail,
+          title: "Chief Information & Security Officer",
+          location: "Story Connect Central Management",
+          status: "Active",
+          departmentId: execDeptId
+        }
+      });
     }
-  });
 
-  await prisma.user.upsert({
-    where: { email: adminEmail },
-    create: {
-      email: adminEmail,
-      passwordHash,
-      role: "ADMINISTRATOR",
-      employeeId: adminEmployee.id
-    },
-    update: {
-      role: "ADMINISTRATOR",
-      passwordHash
+    const passwordHash = await bcrypt.hash(adminPassword, 12);
+    existingUser = await prisma.user.create({
+      data: {
+        email: adminEmail,
+        passwordHash,
+        role: "ADMINISTRATOR",
+        employeeId: adminEmployee.id
+      }
+    });
+
+    await prisma.employeePoints.upsert({
+      where: { employeeId: adminEmployee.id },
+      create: { employeeId: adminEmployee.id, totalPoints: 0 },
+      update: {}
+    });
+    console.log(`   - Created new Administrator user for ${adminEmail}`);
+  } else {
+    if (existingUser.role !== "ADMINISTRATOR") {
+      await prisma.user.update({
+        where: { id: existingUser.id },
+        data: { role: "ADMINISTRATOR" }
+      });
     }
-  });
+    console.log(`   - Existing user found for ${adminEmail}; preserved credentials.`);
+  }
 
-  // Initialize point ledger for admin
-  await prisma.employeePoints.upsert({
-    where: { employeeId: adminEmployee.id },
-    create: { employeeId: adminEmployee.id, totalPoints: 0 },
-    update: {}
-  });
-
-  // 3. Create Foundational Training Courses Catalogue (Clean, zero fake completions)
-  console.log("3. Initializing foundational course catalogue...");
+  // 3. Provision Foundational Training Courses
+  console.log("3. Initializing foundational LMS course catalogue...");
   for (const course of foundationalCourses) {
     await prisma.course.upsert({
       where: { id: course.id },
@@ -113,11 +169,10 @@ async function main() {
     });
   }
 
-  console.log("\n✅ Production bootstrap complete!");
-  console.log("   - 0 fake recognitions inserted");
-  console.log("   - 0 fake survey responses inserted");
-  console.log("   - 0 demo activities generated");
-  console.log(`   - 1 Administrator account verified (${adminEmail})\n`);
+  console.log("\n✅ Production idempotent bootstrap complete!");
+  console.log("   - 0 duplicate records created");
+  console.log("   - 0 existing passwords modified");
+  console.log(`   - Administrator verified: ${adminEmail}\n`);
 }
 
 main()

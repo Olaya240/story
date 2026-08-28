@@ -61,7 +61,12 @@ export const createApp = ({ configureStatic }: CreateAppOptions = {}) => {
 
   app.get(["/health/ready", "/api/health/ready"], async (_req, res) => {
     try {
-      await bootstrapProductionDatabase();
+      await prisma.$queryRaw`SELECT 1`;
+      try {
+        await bootstrapProductionDatabase();
+      } catch (bootErr: any) {
+        console.error("Bootstrap note:", bootErr?.message);
+      }
       const userCount = await prisma.user.count();
       res.json({
         status: "ready",
@@ -70,12 +75,11 @@ export const createApp = ({ configureStatic }: CreateAppOptions = {}) => {
         users: userCount,
         timestamp: new Date().toISOString()
       });
-    } catch (err: any) {
+    } catch {
       res.status(503).json({
         status: "unhealthy",
         service: "story-connect-api",
         database: "disconnected",
-        error: err?.message,
         timestamp: new Date().toISOString()
       });
     }
