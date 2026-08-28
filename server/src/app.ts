@@ -67,12 +67,12 @@ export const createApp = ({ configureStatic }: CreateAppOptions = {}) => {
     }
   });
 
-  app.use("/api/auth", authRoutes);
-  app.use("/api/profile", profileRoutes);
-  app.use("/api/ai/conversations", aiRoutes);
-  app.use("/api/admin/ai/analytics", aiAnalyticsRoutes);
-  app.use("/api", featureRoutes);
-  app.use("/api", authenticate, moduleRoutes);
+  app.use(["/api/auth", "/auth"], authRoutes);
+  app.use(["/api/profile", "/profile"], profileRoutes);
+  app.use(["/api/ai/conversations", "/ai/conversations"], aiRoutes);
+  app.use(["/api/admin/ai/analytics", "/admin/ai/analytics"], aiAnalyticsRoutes);
+  app.use(["/api", "/"], featureRoutes);
+  app.use(["/api", "/"], authenticate, moduleRoutes);
 
   configureStatic?.(app);
 
