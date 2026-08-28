@@ -170,7 +170,7 @@ export const createRecognition: RequestHandler = async (req, res, next) => {
     const recognition = await prisma.$transaction(async (tx) => {
       const created = await tx.recognition.create({
         data: {
-          ...recognitionData,
+          ...(recognitionData as any),
           fromId: user.id,
           toId: recipientId,
           reactions: 0,

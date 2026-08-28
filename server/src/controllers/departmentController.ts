@@ -34,7 +34,7 @@ export const createDepartment: RequestHandler = async (req, res, next) => {
   try {
     const parsed = departmentInput.safeParse(req.body);
     if (!parsed.success) throw new ApiError(400, "Invalid department data", parsed.error.flatten());
-    const department = await prisma.department.create({ data: parsed.data, include: includeMetrics });
+    const department = await prisma.department.create({ data: parsed.data as any, include: includeMetrics });
     res.status(201).json({ department: toDto(department) });
   } catch (error) {
     if (typeof error === "object" && error !== null && "code" in error && error.code === "P2002") return next(new ApiError(409, "A department with this name or code already exists"));

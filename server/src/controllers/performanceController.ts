@@ -656,7 +656,7 @@ export const createCompetency: RequestHandler = async (req, res, next) => {
       department: z.string().trim().optional().nullable(),
     }).parse(req.body);
 
-    const comp = await prisma.competency.create({ data: body });
+    const comp = await prisma.competency.create({ data: body as any });
     await prisma.auditLog.create({
       data: { action: "CREATE", resource: "COMPETENCY", userId: user.id, details: comp.id },
     });
