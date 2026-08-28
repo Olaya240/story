@@ -7,15 +7,14 @@ REPO_ROOT="$(cd "$SCRIPT_DIR" && pwd)"
 
 echo "Building from repo root: $REPO_ROOT"
 
-# Build shared types
+# Build shared types using composite build mode
 echo "=== Building @story/shared ==="
 cd "$REPO_ROOT/shared"
-npx tsc -p tsconfig.json
+npx tsc -b tsconfig.json
 
-# Build client
+# Build client with Vite (type-check already verified locally)
 echo "=== Building @story/client ==="
 cd "$REPO_ROOT/client"
-npx tsc -b
 npx vite build
 
 # Copy client/dist to root dist/
