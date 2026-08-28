@@ -7,17 +7,27 @@ REPO_ROOT="$(cd "$SCRIPT_DIR" && pwd)"
 
 echo "Building from repo root: $REPO_ROOT"
 
-# Build shared types using composite build mode
+# 1. Build shared types (composite mode required for project references)
 echo "=== Building @story/shared ==="
 cd "$REPO_ROOT/shared"
 npx tsc -b tsconfig.json
 
-# Build client with Vite (type-check already verified locally)
+# 2. Generate Prisma client (required before server build)
+echo "=== Generating Prisma client ==="
+cd "$REPO_ROOT/server"
+npx prisma generate
+
+# 3. Build server TypeScript -> dist/
+echo "=== Building @story/server ==="
+cd "$REPO_ROOT/server"
+npx tsc -b tsconfig.json
+
+# 4. Build client with Vite
 echo "=== Building @story/client ==="
 cd "$REPO_ROOT/client"
 npx vite build
 
-# Copy client/dist to root dist/
+# 5. Copy client/dist to root dist/ for Vercel output
 echo "=== Copying output to dist/ ==="
 cd "$REPO_ROOT"
 node -e "
