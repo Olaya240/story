@@ -87,8 +87,8 @@ export const executeAiQuery: RequestHandler = async (req, res, next) => {
         });
 
         if (llmRes.ok) {
-          const data = await llmRes.json();
-          answer = data.choices?.[0]?.message?.content?.trim() || "";
+          const data = (await llmRes.json()) as any;
+          answer = data?.choices?.[0]?.message?.content?.trim() || "";
         }
       } catch (err) {
         console.error("OpenAI query error:", err);

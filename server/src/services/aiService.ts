@@ -30,8 +30,8 @@ export const generateAiResponse = async (req: AiPromptRequest): Promise<string> 
       });
 
       if (response.ok) {
-        const data = await response.json();
-        return data.choices?.[0]?.message?.content || "I am glad to assist you with Story Connect.";
+        const data = (await response.json()) as any;
+        return data?.choices?.[0]?.message?.content || "I am glad to assist you with Story Connect.";
       }
     } catch (error) {
       console.error("OpenAI API call failed, falling back to Story AI generator:", error);
