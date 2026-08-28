@@ -67,7 +67,7 @@ function BrandPanel() {
       <div
         className="absolute inset-0 bg-cover bg-center"
         style={{
-          backgroundImage: "url('/images/hotel-lobby.jpg')",
+          backgroundImage: "url('/images/lobby-wide.jpg')",
           opacity: 0.35,
         }}
       />

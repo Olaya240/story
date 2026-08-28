@@ -61,11 +61,8 @@ export const createApp = ({ configureStatic }: CreateAppOptions = {}) => {
 
   app.get(["/health/ready", "/api/health/ready"], async (_req, res) => {
     try {
-      let userCount = await prisma.user.count();
-      if (userCount === 0) {
-        await bootstrapProductionDatabase();
-        userCount = await prisma.user.count();
-      }
+      await bootstrapProductionDatabase();
+      const userCount = await prisma.user.count();
       res.json({
         status: "ready",
         service: "story-connect-api",
