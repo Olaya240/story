@@ -36,7 +36,11 @@ export const createApp = ({ configureStatic }: CreateAppOptions = {}) => {
         if (env.NODE_ENV !== "production") {
           return callback(null, true);
         }
-        if (allowedOrigins.includes(origin)) {
+        if (
+          allowedOrigins.includes(origin) ||
+          origin.endsWith(".vercel.app") ||
+          origin.includes("localhost")
+        ) {
           return callback(null, true);
         }
         return callback(new Error(`CORS policy violation: Origin ${origin} not allowed`));
