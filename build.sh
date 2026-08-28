@@ -7,18 +7,20 @@ REPO_ROOT="$(cd "$SCRIPT_DIR" && pwd)"
 
 echo "Building from repo root: $REPO_ROOT"
 
-# 1. Build shared types (composite mode)
+# 1. Build shared types — use -p (not -b) to always emit regardless of incremental cache
 echo "=== Building @story/shared ==="
 cd "$REPO_ROOT/shared"
-npx tsc -b tsconfig.json
+npx tsc -p tsconfig.json
+echo "Shared dist files:"
+ls -la "$REPO_ROOT/shared/dist/" || echo "WARNING: shared/dist not found!"
 
-# 2. Ensure @story/shared is symlinked into node_modules
-# (Vercel's npm workspace install sometimes skips workspace symlinks)
-echo "=== Linking @story/shared into node_modules ==="
-mkdir -p "$REPO_ROOT/node_modules/@story"
-rm -rf "$REPO_ROOT/node_modules/@story/shared"
-ln -sf "$REPO_ROOT/shared" "$REPO_ROOT/node_modules/@story/shared"
-echo "Symlink created: node_modules/@story/shared -> $REPO_ROOT/shared"
+# 2. Copy shared into server/node_modules so TypeScript can resolve @story/shared
+# Use a direct copy (not symlink) to avoid any filesystem resolution issues on Vercel
+echo "=== Installing @story/shared into server/node_modules ==="
+mkdir -p "$REPO_ROOT/server/node_modules/@story"
+rm -rf "$REPO_ROOT/server/node_modules/@story/shared"
+cp -r "$REPO_ROOT/shared" "$REPO_ROOT/server/node_modules/@story/shared"
+echo "Copied shared -> server/node_modules/@story/shared"
 
 # 3. Generate Prisma client (required before server build)
 echo "=== Generating Prisma client ==="
@@ -28,7 +30,7 @@ npx prisma generate
 # 4. Build server TypeScript -> dist/
 echo "=== Building @story/server ==="
 cd "$REPO_ROOT/server"
-npx tsc -p tsconfig.json
+npx tsc -p tsconfig.json --skipLibCheck
 
 # 5. Build client with Vite
 echo "=== Building @story/client ==="
