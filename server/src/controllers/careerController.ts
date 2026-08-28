@@ -173,6 +173,11 @@ const mentorshipGoalUpdateSchema = z.object({
   completed: z.boolean().optional()
 });
 
+const mentorshipFeedbackSchema = z.object({
+  rating: z.number().int().min(1).max(5),
+  feedback: z.string().trim().min(2, "Feedback is required").max(2000)
+});
+
 // ── Jobs Controller ─────────────────────────────────────────────
 
 export const listInternalJobs: RequestHandler = async (req, res, next) => {
@@ -1952,7 +1957,7 @@ export const getMentorshipAnalytics: RequestHandler = async (req, res, next) => 
     const completedSessions = await prisma.mentorshipSession.count({ where: { status: "COMPLETED" } });
     const avgRating = feedbackList.length > 0
       ? Math.round((feedbackList.reduce((acc, f) => acc + f.rating, 0) / feedbackList.length) * 10) / 10
-      : 4.9;
+      : null;
 
     res.json({
       data: {
@@ -1960,12 +1965,63 @@ export const getMentorshipAnalytics: RequestHandler = async (req, res, next) => 
         totalRequests,
         activeSessions,
         completedSessions,
-        averageSatisfactionRating: avgRating
+        averageSatisfactionRating: avgRating,
+        totalFeedbackCount: feedbackList.length
       }
     });
   } catch (err) {
     next(err);
   }
 };
+
+export const createMentorshipFeedback: RequestHandler = async (req, res, next) => {
+  try {
+    const user = getUser(req);
+    const sessionId = req.params.id as string;
+    const body = mentorshipFeedbackSchema.parse(req.body);
+
+    const session = await prisma.mentorshipSession.findUnique({
+      where: { id: sessionId },
+      include: { mentor: true, employee: true }
+    });
+
+    if (!session) throw new ApiError(404, "Mentorship session not found");
+
+    if (session.employeeId !== user.id && session.mentorId !== user.id && !managerRoles.includes(user.role as any)) {
+      throw new ApiError(403, "Permission denied to submit feedback for this session");
+    }
+
+    const created = await prisma.mentorshipFeedback.create({
+      data: {
+        mentorshipSessionId: sessionId,
+        rating: body.rating,
+        feedback: body.feedback
+      }
+    });
+
+    await writeAuditLog(user.id, "CREATE", "MENTORSHIP_FEEDBACK", created.id);
+
+    res.status(201).json({ data: created });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const listMentorshipFeedback: RequestHandler = async (req, res, next) => {
+  try {
+    const user = getUser(req);
+    const sessionId = req.params.id as string;
+
+    const feedback = await prisma.mentorshipFeedback.findMany({
+      where: { mentorshipSessionId: sessionId },
+      orderBy: { createdAt: "desc" }
+    });
+
+    res.json({ data: feedback });
+  } catch (err) {
+    next(err);
+  }
+};
+
 
 

@@ -352,12 +352,15 @@ export const createNews: RequestHandler = async (req, res, next) => {
       throw new ApiError(400, "Author not found");
     }
 
+    const messageContent = req.body.body || req.body.content || "Detailed announcement content...";
+    const messageExcerpt = req.body.excerpt || (req.body.content ? req.body.content.slice(0, 120) : "Updates for luxury hospitality team members.");
+
     const news = await prisma.news.create({
       data: {
         title: req.body.title || "New Hotel Announcement",
         category: req.body.category || "Announcement",
-        excerpt: req.body.excerpt || "Updates for luxury hospitality team members.",
-        body: req.body.body || "Detailed announcement content...",
+        excerpt: messageExcerpt,
+        body: messageContent,
         image: req.body.image || "https://images.unsplash.com/photo-1551882547-ff40c63fe5fa?auto=format&fit=crop&w=1200&q=80",
         pinned: Boolean(req.body.pinned),
         authorId
@@ -737,13 +740,35 @@ export const globalSearch: RequestHandler = async (req, res, next) => {
   }
 };
 
-export const listAuditLogs: RequestHandler = async (_req, res, next) => {
+export const listAuditLogs: RequestHandler = async (req, res, next) => {
   try {
-    const logs = await prisma.auditLog.findMany({
-      include: { user: { include: { employee: true } } },
-      orderBy: { createdAt: "desc" },
-      take: 50
-    });
+    const page = Math.max(1, parseInt((req.query.page as string) || "1", 10));
+    const limit = Math.min(200, Math.max(1, parseInt((req.query.limit as string) || "50", 10)));
+    const skip = (page - 1) * limit;
+    const search = (req.query.search as string | undefined)?.trim() || undefined;
+    const action = (req.query.action as string | undefined)?.trim() || undefined;
+
+    const where: any = {};
+    if (action) where.action = action;
+    if (search) {
+      where.OR = [
+        { action: { contains: search, mode: "insensitive" } },
+        { resource: { contains: search, mode: "insensitive" } },
+        { details: { contains: search, mode: "insensitive" } },
+        { user: { employee: { name: { contains: search, mode: "insensitive" } } } }
+      ];
+    }
+
+    const [total, logs] = await prisma.$transaction([
+      prisma.auditLog.count({ where }),
+      prisma.auditLog.findMany({
+        where,
+        include: { user: { include: { employee: true } } },
+        orderBy: { createdAt: "desc" },
+        skip,
+        take: limit
+      })
+    ]);
 
     const data = logs.map((log) => ({
       id: log.id,
@@ -755,7 +780,15 @@ export const listAuditLogs: RequestHandler = async (_req, res, next) => {
       createdAt: log.createdAt.toISOString()
     }));
 
-    res.json({ data });
+    res.json({
+      data,
+      meta: {
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit)
+      }
+    });
   } catch (err) {
     next(err);
   }

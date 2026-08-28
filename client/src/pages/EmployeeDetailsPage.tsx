@@ -92,9 +92,15 @@ export default function EmployeeDetailsPage() {
       <div className="grid gap-5 xl:grid-cols-3">
         <Card>
           <SectionHeader title="Career goal" eyebrow="Development" action={<BriefcaseBusiness className="size-5 text-gold" />} />
-          <p className="leading-7 text-slate-600">{employee.careerGoal}</p>
-          <ProgressBar value={76} className="mt-6" />
-          <p className="mt-2 flex items-center gap-1 text-xs text-slate-600"><Clock3 className="size-3.5 text-gold" />Roadmap progress</p>
+          <p className="leading-7 text-slate-600 dark:text-slate-300">{employee.careerGoal || "Advancing hospitality leadership competencies."}</p>
+          <div className="mt-6">
+            <div className="flex justify-between items-center text-xs mb-1.5 font-medium text-slate-500">
+              <span>Roadmap progress</span>
+              <span className="font-bold text-[#C9A227]">{employee.trainingCompletion}%</span>
+            </div>
+            <ProgressBar value={employee.trainingCompletion} />
+          </div>
+          <p className="mt-2 flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400"><Clock3 className="size-3.5 text-gold" />Based on recorded training &amp; milestone completion</p>
         </Card>
         <Card>
           <SectionHeader title="Recognitions" eyebrow="Performance" action={<Award className="size-5 text-gold" />} />

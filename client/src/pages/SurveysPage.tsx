@@ -76,6 +76,12 @@ export default function SurveysPage() {
       fetcher<{ data: Survey[] }>(`/surveys${staff ? "?scope=manage" : ""}`),
   });
 
+  const { data: deptData } = useQuery<{ data: { id: string; name: string }[] }>({
+    queryKey: ["departments"],
+    queryFn: () => fetcher<{ data: { id: string; name: string }[] }>("/departments"),
+  });
+  const departments = deptData?.data ?? [];
+
   const surveys = data?.data ?? [];
   const refresh = () => qc.invalidateQueries({ queryKey: ["surveys"] });
 
@@ -344,11 +350,9 @@ export default function SurveysPage() {
                   className="rounded-xl border border-black/[0.08] dark:border-white/[0.10] bg-white dark:bg-white/[0.05] px-3.5 py-2 text-sm text-slate-800 dark:text-white"
                 >
                   <option value="ALL">All Departments</option>
-                  <option value="Front Office">Front Office</option>
-                  <option value="F&B">F&B</option>
-                  <option value="Housekeeping">Housekeeping</option>
-                  <option value="Concierge">Concierge</option>
-                  <option value="Spa & Wellness">Spa & Wellness</option>
+                  {departments.map((d) => (
+                    <option key={d.id} value={d.name}>{d.name}</option>
+                  ))}
                 </select>
               </div>
             </div>

@@ -195,6 +195,13 @@ export default function CareerPage() {
     queryFn: () => fetcher<{ data: MentorItem[] }>("/career/mentors"),
   });
 
+  // Fetch departments from database for form dropdowns
+  const { data: deptsResponse } = useQuery<{ data: { id: string; name: string }[] }>({
+    queryKey: ["departments"],
+    queryFn: () => fetcher<{ data: { id: string; name: string }[] }>("/departments"),
+  });
+  const departmentOptions = deptsResponse?.data ?? [];
+
   const mentors = mentorsResponse?.data ?? [];
   const timelineData = timelineResponse?.data;
   const milestones = timelineData?.milestones ?? [];
@@ -820,12 +827,12 @@ export default function CareerPage() {
                       onChange={(e) => setNewDepartment(e.target.value)}
                       className="w-full text-sm border border-gray-200 rounded-xl px-3 py-2 outline-none focus:border-amber-500 bg-white"
                     >
-                      <option>Front Office</option>
-                      <option>Guest Relations</option>
-                      <option>Food &amp; Beverage</option>
-                      <option>Management</option>
-                      <option>Rooms</option>
-                      <option>Finance &amp; Strategy</option>
+                      {departmentOptions.length > 0
+                        ? departmentOptions.map((d) => (
+                            <option key={d.id} value={d.name}>{d.name}</option>
+                          ))
+                        : <option value="">Loading departments...</option>
+                      }
                     </select>
                   </div>
 
@@ -838,10 +845,9 @@ export default function CareerPage() {
                       onChange={(e) => setNewCity(e.target.value)}
                       className="w-full text-sm border border-gray-200 rounded-xl px-3 py-2 outline-none focus:border-amber-500 bg-white"
                     >
-                      <option>London</option>
-                      <option>Paris</option>
-                      <option>Dubai</option>
-                      <option>Geneva</option>
+                      {(jobsResponse?.filters?.cities ?? ["London", "Paris", "Dubai", "Geneva"]).map((c) => (
+                        <option key={c} value={c}>{c}</option>
+                      ))}
                     </select>
                   </div>
                 </div>

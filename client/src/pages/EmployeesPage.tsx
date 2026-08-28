@@ -120,8 +120,7 @@ function ProfilePanel({ employee, onClose }: { employee: Employee; onClose: () =
       <div className="px-5 pb-4">
         <p className="text-[11px] uppercase tracking-wider text-gray-400 font-semibold mb-2">History & Biography</p>
         <p className="text-sm text-gray-600 leading-relaxed">
-          A dedicated hospitality professional with over 8 years of experience in ultra-luxury environments.
-          Known for anticipatory service and attention to granular detail that defines the Story Connect standard.
+          {(employee as any).bio || (employee as any).biography || `${employee.name} serves as ${employee.title} in the ${employee.department} department at ${employee.location}.`}
         </p>
       </div>
 
@@ -140,7 +139,7 @@ function ProfilePanel({ employee, onClose }: { employee: Employee; onClose: () =
 
 /* ─── Main Directory Page ────────────────────────────────── */
 export default function EmployeesPage() {
-  const [search]                    = useState("");
+  const [search, setSearch]         = useState("");
   const [department, setDepartment] = useState("All Departments");
   const [role, setRole]             = useState("All Roles");
   const [statusFilter, setStatusFilter] = useState<"Active" | "On Leave" | null>(null);
@@ -154,6 +153,10 @@ export default function EmployeesPage() {
   const { data, isLoading, isError } = useQuery<{ data: DirectoryEmployee[] }>({
     queryKey: ["employees"],
     queryFn: () => fetcher<{ data: DirectoryEmployee[] }>("/employees"),
+  });
+  const { data: deptData } = useQuery<{ data: { id: string; name: string }[] }>({
+    queryKey: ["departments"],
+    queryFn: () => fetcher<{ data: { id: string; name: string }[] }>("/departments"),
   });
   const createEmployee = useMutation({
     mutationFn: async (payload: CreateEmployeePayload) => (await api.post<CreateEmployeeResponse>("/employees", payload)).data,
@@ -179,8 +182,13 @@ export default function EmployeesPage() {
     return rawAll;
   }, [rawAll, user?.role, user?.department]);
 
-  const departments = useMemo(() => ["All Departments", ...Array.from(new Set(all.map((e) => e.department)))], [all]);
-  const departmentOptions = useMemo(() => Array.from(new Map(rawAll.map((employee) => [employee.departmentId, employee.department])).entries()).map(([id, name]) => ({ id, name })), [rawAll]);
+  const departments = useMemo(() => ["All Departments", ...Array.from(new Set((deptData?.data ?? []).map((d) => d.name).concat(all.map((e) => e.department))))], [all, deptData]);
+  const departmentOptions = useMemo(() => {
+    if (deptData?.data && deptData.data.length > 0) {
+      return deptData.data.map((d) => ({ id: d.id, name: d.name }));
+    }
+    return Array.from(new Map(rawAll.map((employee) => [employee.departmentId, employee.department])).entries()).map(([id, name]) => ({ id, name }));
+  }, [rawAll, deptData]);
   const roles       = useMemo(() => ["All Roles",       ...Array.from(new Set(all.map((e) => e.role)))],       [all]);
 
   const filtered = all.filter((emp) => {
@@ -290,18 +298,26 @@ export default function EmployeesPage() {
         <div className="flex-1 min-w-0">
           {/* Filter bar */}
           <div className="flex items-center gap-3 px-5 py-4 border-b border-gray-100 flex-wrap">
-            {/* Total */}
-            <div className="mr-2">
-              <span className="text-xs text-gray-400 uppercase tracking-wider font-semibold">Total Staff</span>
-              <div className="flex items-baseline gap-1.5">
-                <span className="text-2xl font-bold text-gray-900">
-                  {isLoading ? "—" : all.length.toLocaleString()}
-                </span>
-                <span className="text-xs font-medium text-[#C9A227]">+4% ↗</span>
-              </div>
+            {/* Search Input */}
+            <div className="flex-1 min-w-[200px] max-w-sm">
+              <input
+                type="text"
+                placeholder="Search staff by name, title, email..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full h-9 rounded-lg border border-gray-200 px-3 text-xs outline-none focus:border-[#C9A227] bg-white dark:bg-white/5"
+              />
             </div>
 
-            <div className="h-8 w-px bg-gray-100 mx-1" />
+            {/* Total Count */}
+            <div className="mr-2 hidden sm:block">
+              <span className="text-[10px] text-gray-400 uppercase tracking-wider font-semibold block">Total Staff</span>
+              <span className="text-lg font-bold text-gray-900 dark:text-white">
+                {isLoading ? "—" : filtered.length.toLocaleString()}
+              </span>
+            </div>
+
+            <div className="h-8 w-px bg-gray-100 mx-1 hidden sm:block" />
 
             {/* Department */}
             <div className="flex flex-col gap-0.5">
@@ -309,7 +325,7 @@ export default function EmployeesPage() {
               <select
                 value={department}
                 onChange={(e) => setDepartment(e.target.value)}
-                className="h-8 rounded-lg border border-gray-200 px-2 text-xs outline-none focus:border-[#C9A227] bg-white"
+                className="h-9 rounded-lg border border-gray-200 px-2 text-xs outline-none focus:border-[#C9A227] bg-white dark:bg-white/5"
               >
                 {departments.map((d) => <option key={d}>{d}</option>)}
               </select>
@@ -321,7 +337,7 @@ export default function EmployeesPage() {
               <select
                 value={role}
                 onChange={(e) => setRole(e.target.value)}
-                className="h-8 rounded-lg border border-gray-200 px-2 text-xs outline-none focus:border-[#C9A227] bg-white"
+                className="h-9 rounded-lg border border-gray-200 px-2 text-xs outline-none focus:border-[#C9A227] bg-white dark:bg-white/5"
               >
                 {roles.map((r) => <option key={r}>{r}</option>)}
               </select>
@@ -335,17 +351,13 @@ export default function EmployeesPage() {
                   <button
                     key={s}
                     onClick={() => setStatusFilter((v) => v === s ? null : s as "Active" | "On Leave")}
-                    className={`px-2.5 py-1.5 font-medium transition-colors ${statusFilter === s ? "bg-gray-800 text-white" : "text-gray-500 hover:bg-gray-50"}`}
+                    className={`px-2.5 py-2 font-medium transition-colors ${statusFilter === s ? "bg-gray-800 text-white" : "text-gray-500 hover:bg-gray-50"}`}
                   >
                     {s}
                   </button>
                 ))}
               </div>
             </div>
-
-            <button className="ml-auto p-2 rounded-lg border border-gray-200 text-gray-500 hover:bg-gray-50 transition-colors">
-              <SlidersHorizontal className="w-4 h-4" />
-            </button>
           </div>
 
           {/* Table */}

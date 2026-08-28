@@ -8,9 +8,7 @@ export const aiClient = axios.create({
   timeout: 300000, // 5 minutes for local CPU inference
 });
 
-const DEMO_CONVERSATIONS = [
-  { id: "convo-demo-1", title: "Welcome to Story AI", updatedAt: new Date().toISOString(), _count: { messages: 2 } }
-];
+
 
 export const aiService = {
   async chat(message: string, action: string = "chat", conversationId?: string): Promise<AgentResponse> {
@@ -115,66 +113,39 @@ export const aiService = {
     }
   },
 
-  // Database-backed Conversation APIs (Node.js) — gracefully fall back to demo data
+  // Database-backed Conversation APIs (Node.js)
   async getConversations() {
     try {
       const res = await api.get("/ai/conversations");
-      return res.data ?? DEMO_CONVERSATIONS;
+      return res.data ?? [];
     } catch {
-      return DEMO_CONVERSATIONS;
+      return [];
     }
   },
 
   async getConversation(id: string) {
-    try {
-      const res = await api.get(`/ai/conversations/${id}`);
-      return res.data;
-    } catch {
-      return {
-        id,
-        title: "Conversation",
-        messages: [
-          { id: "m-welcome", role: "ai", content: "👋 Hello! I'm **Story AI**, your luxury hospitality assistant. How can I help you today?", createdAt: new Date().toISOString() }
-        ]
-      };
-    }
+    const res = await api.get(`/ai/conversations/${id}`);
+    return res.data;
   },
 
   async createConversation(title?: string) {
-    try {
-      const res = await api.post("/ai/conversations", { title });
-      return res.data;
-    } catch {
-      // Local fallback
-      return { id: `local-${Date.now()}`, title: title || "New Chat", updatedAt: new Date().toISOString() };
-    }
+    const res = await api.post("/ai/conversations", { title });
+    return res.data;
   },
 
   async renameConversation(id: string, title: string) {
-    try {
-      const res = await api.patch(`/ai/conversations/${id}`, { title });
-      return res.data;
-    } catch {
-      return { id, title };
-    }
+    const res = await api.patch(`/ai/conversations/${id}`, { title });
+    return res.data;
   },
 
   async deleteConversation(id: string) {
-    try {
-      const res = await api.delete(`/ai/conversations/${id}`);
-      return res.data;
-    } catch {
-      return { success: true };
-    }
+    const res = await api.delete(`/ai/conversations/${id}`);
+    return res.data;
   },
 
   async saveMessage(conversationId: string, messageData: any) {
-    try {
-      const res = await api.post(`/ai/conversations/${conversationId}/messages`, messageData);
-      return res.data;
-    } catch {
-      return { id: `msg-local-${Date.now()}`, ...messageData };
-    }
+    const res = await api.post(`/ai/conversations/${conversationId}/messages`, messageData);
+    return res.data;
   },
 
   // Analytics APIs — all fall back gracefully

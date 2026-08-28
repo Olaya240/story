@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { GripVertical, Plus, Star, Trash2, Type, ToggleLeft, ListChecks } from "lucide-react";
 import { toast } from "sonner";
-import { api } from "@/services/api";
+import { api, fetcher } from "@/services/api";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 
@@ -33,10 +33,6 @@ interface Props {
 }
 
 /* ─── Helpers ────────────────────────────────────────────────── */
-const DEPTS = [
-  "All Staff", "Front Office", "F&B", "Housekeeping",
-  "Concierge", "Spa & Wellness", "Security", "Finance", "IT",
-];
 
 const TYPE_META: Record<QuestionType, { label: string; color: string }> = {
   RATING_5:        { label: "Rating 1–5",  color: "bg-amber-50 text-amber-700 ring-amber-200" },
@@ -251,9 +247,14 @@ function AddQuestionBar({ onAdd }: { onAdd: (type: QuestionType) => void }) {
   );
 }
 
-/* ─── Main Component ─────────────────────────────────────────── */
 export function EditSurveyModal({ survey, onClose }: Props) {
   const qc = useQueryClient();
+
+  const { data: deptData } = useQuery<{ data: { id: string; name: string }[] }>({
+    queryKey: ["departments"],
+    queryFn: () => fetcher<{ data: { id: string; name: string }[] }>("/departments"),
+  });
+  const departments = deptData?.data ?? [];
 
   const [title, setTitle]             = useState(survey.title);
   const [description, setDescription] = useState(survey.description ?? "");
@@ -397,11 +398,12 @@ export function EditSurveyModal({ survey, onClose }: Props) {
                 <label className="block text-xs font-semibold text-slate-600 dark:text-white/60">Target Department</label>
                 <select
                   value={dept}
-                  onChange={(e) => setDept(e.target.value === "All Staff" ? "" : e.target.value)}
+                  onChange={(e) => setDept(e.target.value)}
                   className="w-full rounded-xl border border-black/[0.08] dark:border-white/[0.10] bg-white dark:bg-white/[0.05] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#C9A227]/40 focus:border-[#C9A227]/60 transition"
                 >
-                  {DEPTS.map((d) => (
-                    <option key={d} value={d === "All Staff" ? "" : d}>{d}</option>
+                  <option value="">All Staff</option>
+                  {departments.map((d) => (
+                    <option key={d.id} value={d.name}>{d.name}</option>
                   ))}
                 </select>
               </div>

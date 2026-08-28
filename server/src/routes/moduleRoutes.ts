@@ -123,7 +123,9 @@ import {
   updateMentorshipSession,
   createMentorshipGoal,
   updateMentorshipGoal,
-  getMentorshipAnalytics
+  getMentorshipAnalytics,
+  createMentorshipFeedback,
+  listMentorshipFeedback
 } from "../controllers/careerController.js";
 
 export const moduleRoutes = Router();
@@ -162,7 +164,7 @@ moduleRoutes.post("/employees", authorize(...adminRoles), createEmployee);
 moduleRoutes.patch("/employees/:id", authorize(...adminRoles), validate({ params: idParams }), updateEmployee);
 moduleRoutes.delete("/employees/:id", authorize(...adminRoles), validate({ params: idParams }), deleteEmployee);
 
-moduleRoutes.get("/departments", authorize("ADMINISTRATOR"), listDepartments);
+moduleRoutes.get("/departments", listDepartments);
 moduleRoutes.post("/departments", authorize("ADMINISTRATOR"), createDepartment);
 moduleRoutes.patch("/departments/:id", authorize("ADMINISTRATOR"), validate({ params: idParams }), updateDepartment);
 moduleRoutes.delete("/departments/:id", authorize("ADMINISTRATOR"), validate({ params: idParams }), deleteDepartment);
@@ -276,6 +278,8 @@ moduleRoutes.patch("/career/mentorship-requests/:id", validate({ params: idParam
 moduleRoutes.get("/career/sessions", listMentorshipSessions);
 moduleRoutes.post("/career/sessions", createMentorshipSession);
 moduleRoutes.patch("/career/sessions/:id", validate({ params: idParams }), updateMentorshipSession);
+moduleRoutes.get("/career/sessions/:id/feedback", validate({ params: idParams }), listMentorshipFeedback);
+moduleRoutes.post("/career/sessions/:id/feedback", validate({ params: idParams }), createMentorshipFeedback);
 
 moduleRoutes.post("/career/goals", createMentorshipGoal);
 moduleRoutes.patch("/career/goals/:id", validate({ params: idParams }), updateMentorshipGoal);
@@ -284,11 +288,6 @@ moduleRoutes.get("/career/mentorship-analytics", getMentorshipAnalytics);
 
 moduleRoutes.get("/analytics", authorize(...managerRoles), getAnalytics);
 moduleRoutes.get("/analytics/overview", authorize(...managerRoles), getAnalyticsOverview);
-
-moduleRoutes.get("/notifications", listNotifications);
-moduleRoutes.post("/notifications", async (req, res) => { res.status(201).json({ ok: true }); });
-moduleRoutes.patch("/notifications/read-all", markAllNotificationsRead);
-moduleRoutes.patch("/notifications/:id/read", validate({ params: idParams }), markNotificationRead);
 
 moduleRoutes.post("/ai/query", executeAiQuery);
 

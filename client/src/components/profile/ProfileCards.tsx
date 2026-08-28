@@ -528,35 +528,25 @@ export function TeamOverviewCard({ department }: { department: string }) {
 }
 
 // ═══════════════════════════════════════════════════════════════════
-// I. SKILLS — names from DB, proficiency from Employee.skills
+// I. SKILLS — live from database Employee.skills
 // ═══════════════════════════════════════════════════════════════════
 
 export function SkillsCard({ skills }: { skills: string[] }) {
-  // Proficiency is not currently stored per-skill in the DB.
-  // We show the skills list with visual bars based on an index spread,
-  // clearly representing relative familiarity until a SkillProficiency
-  // model is implemented.
-  const getScore = (skill: string, index: number) =>
-    Math.min(95, 60 + ((skill.length * 7 + index * 11) % 36));
-
   return (
     <Card className="p-6">
-      <SectionTitle icon={<Star className="size-4" />} title="Mes compétences" />
-      <div className="grid gap-4">
-        {skills.map((skill, index) => {
-          const score = getScore(skill, index);
-          return (
-            <div key={skill}>
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="text-[13px] font-semibold text-ink dark:text-white">{skill}</span>
-                <span className="text-[12px] font-bold text-[#C9A227]">{score}%</span>
-              </div>
-              <ProgressBar value={score} />
-            </div>
-          );
-        })}
+      <SectionTitle icon={<Star className="size-4" />} title="Mes compétences" subtitle={`${skills.length} compétence${skills.length > 1 ? "s" : ""} validée${skills.length > 1 ? "s" : ""}`} />
+      <div className="flex flex-wrap gap-2 pt-1">
+        {skills.map((skill) => (
+          <div
+            key={skill}
+            className="flex items-center gap-2 rounded-xl border border-amber-200/60 bg-amber-50/50 px-3 py-2 text-xs font-semibold text-slate-800 dark:border-white/10 dark:bg-white/5 dark:text-white"
+          >
+            <span className="size-2 rounded-full bg-[#C9A227]" />
+            <span>{skill}</span>
+          </div>
+        ))}
         {skills.length === 0 && (
-          <p className="py-4 text-center text-[13px] text-slate-400 italic">Aucune compétence renseignée.</p>
+          <p className="py-4 text-center text-[13px] text-slate-400 italic w-full">Aucune compétence renseignée.</p>
         )}
       </div>
     </Card>
@@ -851,7 +841,16 @@ export function CareerCard({
 // N. RECOGNITIONS — live from GET /api/recognitions
 // ═══════════════════════════════════════════════════════════════════
 
-interface RecognitionRecord { id: string; from: string; to: string; badge: string; category: string; message: string; reactions: number; comments: number }
+interface RecognitionRecord {
+  id: string;
+  from: string | { name: string; title?: string; department?: string; avatar?: string | null };
+  to: string | { name: string; title?: string; department?: string; avatar?: string | null };
+  badge: string;
+  category: string;
+  message: string;
+  reactions: number;
+  comments: number;
+}
 
 const BADGE_STYLES: Record<string, string> = {
   "Golden Key":   "bg-amber-50 text-amber-700 border-amber-200",
@@ -882,8 +881,11 @@ export function MyRecognitionsCard({ name }: { name: string }) {
     staleTime: 60_000,
   });
 
+  const getToName = (to: RecognitionRecord["to"]) => (typeof to === "string" ? to : to?.name || "");
+  const getFromName = (from: RecognitionRecord["from"]) => (typeof from === "string" ? from : from?.name || "Colleague");
+
   // Filter to recognitions where the current user is recipient
-  const mine = data?.data.filter((r) => r.to === name) ?? [];
+  const mine = data?.data.filter((r) => getToName(r.to) === name) ?? [];
   const displayed = mine.length > 0 ? mine : (data?.data.slice(0, 3) ?? []);
 
   return (
@@ -899,6 +901,7 @@ export function MyRecognitionsCard({ name }: { name: string }) {
           {displayed.map((r) => {
             const BadgeIcon = BADGE_ICONS[r.badge] ?? Award;
             const style = BADGE_STYLES[r.badge] ?? "bg-slate-50 text-slate-700 border-slate-200";
+            const senderName = getFromName(r.from);
             return (
               <motion.div
                 key={r.id}
@@ -910,7 +913,7 @@ export function MyRecognitionsCard({ name }: { name: string }) {
                     <BadgeIcon aria-hidden className="size-3.5 shrink-0 stroke-[2.2]" />
                     {r.badge}
                   </span>
-                  <span className="text-[11px] text-slate-400">de <strong className="text-ink dark:text-white">{r.from}</strong></span>
+                  <span className="text-[11px] text-slate-400">de <strong className="text-ink dark:text-white">{senderName}</strong></span>
                 </div>
                 <p className="text-[12px] text-ink/70 italic leading-relaxed dark:text-white/60">"{r.message}"</p>
                 <div className="flex items-center gap-3 mt-2 text-[11px] text-slate-400">

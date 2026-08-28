@@ -1,194 +1,155 @@
-# STORY CONNECT — PRODUCTION DEPLOYMENT GUIDE
+# Story Connect — Production Deployment Architecture & Runbook
 
-**System:** Story Connect SaaS Enterprise Platform  
-**Target Database:** PostgreSQL 16 (Cluster / Managed RDS)  
-**Runtime:** Node.js 20 LTS / Docker / Alpine Linux  
-**Revision Date:** 2026-08-23  
+**Date:** 2026-08-27  
+**Architecture:** Zero-Cost Cloud Architecture (Vercel + Koyeb + Supabase)  
 
 ---
 
 ## 1. System Architecture
 
 ```
-                                [ Cloudflare CDN / WAF ]
-                                           │
-                                           ▼ (HTTPS :443)
-                        [ Load Balancer / Ingress Controller ]
-                                           │
-                    ┌──────────────────────┴──────────────────────┐
-                    ▼                                             ▼
-          [ App Node Replica 1 ]                        [ App Node Replica 2 ]
-          (Docker / Node 20 LTS)                        (Docker / Node 20 LTS)
-          - Express Server :4000                        - Express Server :4000
-          - Static React Assets                         - Static React Assets
-                    │                                             │
-                    └──────────────────────┬──────────────────────┘
-                                           │
-                                           ▼
-                     [ Managed PostgreSQL 16 (Primary + Replica) ]
-                     - Automated Daily Backups (S3 Snapshot)
-                     - Connection Pooling (PgBouncer)
-                     - Multi-AZ High Availability
+                    ┌─────────────────────────┐
+                    │      Vercel Edge        │
+                    │   React 19 + Vite 6     │
+                    │  https://story-connect  │
+                    │      .vercel.app        │
+                    └───────────┬─────────────┘
+                                │ HTTPS API Requests
+                                │ (Bearer JWT Auth)
+                                ▼
+                    ┌─────────────────────────┐
+                    │     Koyeb / Docker      │
+                    │   Node.js 20 Express    │
+                    │   Prisma ORM Client     │
+                    │  https://api-story...   │
+                    │        .koyeb.app       │
+                    └───────────┬─────────────┘
+                                │ PostgreSQL Protocol
+                                │ (Port 6543 / 5432)
+                                ▼
+                    ┌─────────────────────────┐
+                    │     Supabase Cloud      │
+                    │  PostgreSQL Database    │
+                    │  (EU Central / Ireland) │
+                    └─────────────────────────┘
 ```
 
 ---
 
-## 2. Required Environment Variables
+## 2. Complete End-to-End Deployment Sequence
 
-All production environment variables MUST be provided via secure secret manager or container orchestration (e.g. AWS Secrets Manager, Kubernetes Secrets, Doppler, or `.env` on a secured host):
-
-| Variable Name | Required? | Example / Format | Purpose |
-|---|---|---|---|
-| `NODE_ENV` | **Required** | `production` | Enables production security & logging modes |
-| `PORT` | Optional | `4000` | Port for Express API server |
-| `CLIENT_ORIGIN` | **Required** | `https://app.hotels-story.com` | Restricts CORS headers to authorized domain |
-| `DATABASE_URL` | **Required** | `postgresql://user:pass@host:5432/story_db?schema=public` | Production PostgreSQL connection string |
-| `JWT_SECRET` | **Required** | `crypto.randomBytes(64).toString('hex')` (min 32 chars) | Cryptographic signing of authentication tokens |
-| `JWT_EXPIRES_IN` | Optional | `12h` | Token expiration lifetime |
-| `REFRESH_TOKEN_SECRET` | **Required** | `crypto.randomBytes(64).toString('hex')` | Token refresh verification key |
-| `INITIAL_ADMIN_EMAIL` | **Required (Bootstrap)** | `admin@hotels-story.com` | Email for initial Super Admin provision |
-| `INITIAL_ADMIN_PASSWORD` | **Required (Bootstrap)** | `[HighEntropyPassword]` | Initial Super Admin password (min 12 chars) |
-| `OPENAI_API_KEY` | Optional | `sk-proj-...` | AI Assistant query execution |
-| `CLOUDINARY_CLOUD_NAME` | Optional | `story-connect-hotel` | Cloud media storage account |
-| `CLOUDINARY_API_KEY` | Optional | `1234567890` | Cloud media upload key |
-| `CLOUDINARY_API_SECRET` | Optional | `[SecretKey]` | Cloud media upload secret |
-| `BACKUP_S3_BUCKET` | Optional | `story-connect-backups` | Target S3 bucket for off-site database archives |
-| `BACKUP_S3_REGION` | Optional | `eu-west-1` | S3 bucket region |
-
----
-
-## 3. PostgreSQL Database Setup
-
-1. Provision a PostgreSQL 16 instance (AWS RDS, Azure Database for PostgreSQL, Neon, or Docker Compose).
-2. Configure database encoding: `UTF8`.
-3. Set time zone to `UTC`.
-4. Ensure connection pooling allows at least `100` concurrent connections (or place PgBouncer in front).
-
----
-
-## 4. Prisma Database Migration Procedure
-
-In production, **NEVER** run `prisma db push` or `prisma migrate dev`. Always use controlled deployment migrations:
-
-```bash
-# 1. Generate Prisma Client for PostgreSQL target
-npm run db:generate -w server
-
-# 2. Apply version-controlled migrations
-npm run db:migrate:deploy -w server
-
-# 3. (First Deployment Only) Bootstrap initial super admin and departments:
-npm run db:bootstrap:prod -w server
+```mermaid
+sequenceDiagram
+    autonumber
+    actor DevOps as Lead DevOps Engineer
+    participant Supabase as Supabase (PostgreSQL)
+    participant Koyeb as Koyeb (Backend API)
+    participant Vercel as Vercel (Frontend UI)
+    
+    DevOps->>Supabase: 1. Provision Database & Copy Connection Strings
+    DevOps->>Koyeb: 2. Deploy Docker Web Service from GitHub Repo
+    DevOps->>Koyeb: 3. Configure Env Vars (DATABASE_URL, DIRECT_URL, JWT_SECRET, CLIENT_ORIGIN)
+    Koyeb->>Supabase: 4. Auto-run 'prisma migrate deploy' during startup
+    Koyeb-->>DevOps: 5. Provide Public Backend URL (https://<app>.koyeb.app)
+    DevOps->>Vercel: 6. Deploy Frontend UI with VITE_API_URL=https://<app>.koyeb.app
+    Vercel-->>DevOps: 7. Provide Public Frontend URL (https://<app>.vercel.app)
+    DevOps->>Koyeb: 8. Update CLIENT_ORIGIN=https://<app>.vercel.app
+    DevOps->>Koyeb: 9. Run 'npm run db:bootstrap:prod' for initial Admin & Courses
+    DevOps->>Koyeb: 10. Verify /health and /health/ready
+    DevOps->>Vercel: 11. Run E2E Smoke Tests (Login, RBAC, Navigation)
 ```
 
 ---
 
-## 5. Docker Deployment
+## 3. Step-by-Step Execution Guide
 
-### 5.1 Using Docker Compose
-
-```bash
-# Clone repository and create production .env
-cp .env.example .env
-# Fill all required production secrets in .env
-
-# Build and start services in detached mode
-docker compose -f docker-compose.yml up -d --build
-
-# Verify container health
-docker compose ps
-```
-
-### 5.2 Building Standalone Docker Image
-
-```bash
-# Build production image
-docker build -t story-connect:latest .
-
-# Run container with production environment
-docker run -d \
-  --name story-connect-prod \
-  -p 4000:4000 \
-  -e NODE_ENV=production \
-  -e DATABASE_URL="postgresql://user:pass@dbhost:5432/story_db?schema=public" \
-  -e JWT_SECRET="[Your64CharSecret]" \
-  -e CLIENT_ORIGIN="https://app.hotels-story.com" \
-  story-connect:latest
+### Step A: Push Repository to GitHub
+```powershell
+cd d:\story
+git add .
+git commit -m "chore: prepare production deployment configuration"
+git push origin main
 ```
 
 ---
 
-## 6. Automated Backup Configuration
+### Step B: Backend Deployment on Koyeb
 
-The backup suite is provided in `scripts/backup-db.sh`.
-
-### 6.1 Setting Up Daily Cron Job
-
-Add the following to `/etc/cron.d/story-connect-backup`:
-
-```bash
-# Run database backup every day at 02:00 UTC
-0 2 * * * root /app/scripts/backup-db.sh >> /var/log/story-connect-backup.log 2>&1
-```
-
-### 6.2 Off-Site Retention Policy
-
-- Backups are dumped in custom binary format (`pg_dump -F c`), gzipped, and stored locally for **30 days**.
-- If `BACKUP_S3_BUCKET` is specified, archives are automatically copied to Amazon S3 Standard-IA.
-
----
-
-## 7. Disaster Recovery & Restore Procedure
-
-In the event of database failure or corrupted state:
-
-```bash
-# 1. Stop application traffic
-docker stop story_connect_app
-
-# 2. Execute restore script
-./scripts/restore-db.sh /var/backups/story-connect/story_connect_backup_YYYYMMDD_HHMMSS.dump.gz
-
-# 3. Verify restore integrity (Script runs automated table sanity check)
-# 4. Restart application
-docker start story_connect_app
-```
+1. Go to [koyeb.com](https://www.koyeb.com) and log in with GitHub.
+2. Click **Create Service** $\rightarrow$ Select **GitHub**.
+3. Choose repository: `Olaya240/story`.
+4. Deployment Settings:
+   - **Builder:** Dockerfile (Path: `Dockerfile`)
+   - **Instance Type:** `Eco / Nano` (Free tier)
+   - **Port:** Set to `4000` (Protocol: `HTTP`).
+   - **Health Check:** Path `/health` (Port `4000`).
+5. Add Environment Variables:
+   - `NODE_ENV` = `production`
+   - `PORT` = `4000`
+   - `DATABASE_URL` = `<SUPABASE_TRANSACTION_POOLER_URL>` (Port 6543 with `?pgbouncer=true`)
+   - `DIRECT_URL` = `<SUPABASE_DIRECT_SESSION_URL>` (Port 5432)
+   - `JWT_SECRET` = `<GENERATE_64_BYTE_HEX_SECRET>`
+   - `JWT_EXPIRES_IN` = `12h`
+   - `REFRESH_TOKEN_SECRET` = `<GENERATE_SECOND_64_BYTE_HEX_SECRET>`
+   - `CLIENT_ORIGIN` = `<SET_AFTER_VERCEL_DEPLOYMENT>` (Set to your exact frontend domain, e.g. `https://story-connect.vercel.app`)
+   - `CLOUDINARY_CLOUD_NAME` = `<CLOUDINARY_CLOUD_NAME>` (Optional)
+   - `CLOUDINARY_API_KEY` = `<CLOUDINARY_API_KEY>` (Optional)
+   - `CLOUDINARY_API_SECRET` = `<CLOUDINARY_API_SECRET>` (Optional)
+   - `INITIAL_ADMIN_EMAIL` = `admin@hotels-story.com`
+   - `INITIAL_ADMIN_PASSWORD` = `<STRONG_ADMIN_PASSWORD>`
+6. Click **Deploy**.
+7. Copy your assigned backend URL (e.g. `https://<your-service>.koyeb.app`).
 
 ---
 
-## 8. Health Checks & Monitoring
+### Step C: Frontend Deployment on Vercel
 
-The API provides two dedicated monitoring endpoints:
-
-- **Liveness Probe:** `GET /health`  
-  Returns `HTTP 200 OK` if the Express process is accepting HTTP traffic.
-- **Readiness Probe:** `GET /health/ready`  
-  Executes an active query against PostgreSQL. Returns `HTTP 200 OK` if the database connection pool is healthy, or `HTTP 503 Service Unavailable` if the database is unreachable.
+1. Go to [vercel.com](https://vercel.com) and click **Add New...** $\rightarrow$ **Project**.
+2. Import repository `Olaya240/story`.
+3. Project Settings:
+   - **Framework Preset:** `Vite`
+   - **Root Directory:** `./`
+   - **Build Command:** `npm run build:client`
+   - **Output Directory:** `dist`
+4. Add Environment Variable:
+   - `VITE_API_URL` = `https://story-connect-api-yourname.koyeb.app`
+5. Click **Deploy**.
+6. Copy your production frontend URL (e.g. `https://story-connect.vercel.app`).
 
 ---
 
-## 9. Rollback Procedure
+### Step D: Lock Down CORS & Run Production Bootstrap
 
-If a deployed version experiences unexpected runtime regressions:
-
-1. **Blue/Green Deployment:** Switch load balancer routing back to the previous Blue container target.
-2. **Docker Tag Rollback:**
-   ```bash
-   docker stop story_connect_app
-   docker run -d --name story_connect_app [PreviousImageTag]
+1. **Lock Down Backend CORS:**
+   In Koyeb Dashboard $\rightarrow$ Environment Variables $\rightarrow$ Update `CLIENT_ORIGIN`:
+   ```text
+   CLIENT_ORIGIN=https://story-connect.vercel.app
    ```
-3. **Database Migration Rollback:** If a migration must be reverted, inspect `server/prisma/migrations` and apply the corresponding down-migration script via `psql`.
+   Save and redeploy.
+
+2. **Run Production Bootstrap (Initial Admin & Clean Courses):**
+   In terminal or deployment console:
+   ```bash
+   npm run db:bootstrap:prod
+   ```
+   *(Or connect to the database and verify Super Administrator login credentials).*
 
 ---
 
-## 10. Production Smoke Test
+## 4. Verification & Testing Matrix
 
-Execute after every production release:
+### 1. Health & Database Checks
+- **Liveness:** `GET https://<backend>/health` $\rightarrow$ `{"status":"ok"}`
+- **Readiness:** `GET https://<backend>/health/ready` $\rightarrow$ `{"status":"ready","database":"connected"}`
 
-1. `GET /health` → `200 OK`
-2. `GET /health/ready` → `200 OK`
-3. Super Admin login via `POST /api/auth/login` → `200 OK` (receives valid JWT)
-4. Dashboard data load via `GET /api/dashboard/admin` → `200 OK`
-5. Employee directory access via `GET /api/employees` → `200 OK`
-6. Recognition leaderboard via `GET /api/recognition/leaderboard` → `200 OK`
-7. Verify zero unhandled errors in server stdout logs.
+### 2. Authentication & RBAC Verification
+- Log in as Super Admin (`admin@hotels-story.com`).
+- Verify token is saved in `localStorage.getItem("story-token")`.
+- Verify role restrictions:
+  - **Employee:** Cannot view Admin Center or modify org settings.
+  - **Manager:** Can view Department recognition and team members.
+  - **HR Manager:** Can access HR analytics and survey builder.
+  - **Administrator:** Full enterprise governance access.
+
+### 3. IDOR & Access Control Check
+- Verify that users cannot access `/api/profile/:id` or edit other employees' data unless authorized by role.

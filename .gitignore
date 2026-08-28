@@ -1,15 +1,36 @@
-node_modules
-dist
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+client/dist/
+server/dist/
+
+# Environment files
 .env
 .env.*
 !.env.example
-coverage
-.DS_Store
-*.log
-__pycache__/
-*.pyc
-data/chroma_db/
+server/.env
+server/.env.*
+!server/.env.example
+client/.env
+client/.env.*
+!client/.env.example
+
+# Local SQLite databases (development only)
 server/prisma/dev.db
 server/prisma/dev.db-journal
 server/prisma/*.db
 server/prisma/*.db-journal
+
+# Logs & Temporary
+coverage/
+*.log
+.DS_Store
+.vs/
+.vscode/
+
+# Python / AI local caches
+__pycache__/
+*.pyc
+data/chroma_db/

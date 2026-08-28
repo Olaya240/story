@@ -36,7 +36,7 @@ export const createApp = ({ configureStatic }: CreateAppOptions = {}) => {
         if (env.NODE_ENV !== "production") {
           return callback(null, true);
         }
-        if (allowedOrigins.includes(origin) || allowedOrigins.includes("*")) {
+        if (allowedOrigins.includes(origin)) {
           return callback(null, true);
         }
         return callback(new Error(`CORS policy violation: Origin ${origin} not allowed`));
@@ -50,11 +50,11 @@ export const createApp = ({ configureStatic }: CreateAppOptions = {}) => {
   app.use(morgan(env.NODE_ENV === "production" ? "combined" : "dev"));
   app.use(rateLimiter(1000, 15 * 60 * 1000));
 
-  app.get("/health", (_req, res) => {
+  app.get(["/health", "/api/health"], (_req, res) => {
     res.json({ status: "ok", service: "story-connect-api", timestamp: new Date().toISOString() });
   });
 
-  app.get("/health/ready", async (_req, res) => {
+  app.get(["/health/ready", "/api/health/ready"], async (_req, res) => {
     try {
       await prisma.user.findFirst({ select: { id: true } });
       res.json({ status: "ready", service: "story-connect-api", database: "connected", timestamp: new Date().toISOString() });
