@@ -15,6 +15,7 @@ import { featureRoutes } from "./routes/feature.routes.js";
 import { profileRoutes } from "./routes/profileRoutes.js";
 
 import { prisma } from "./database/prismaClient.js";
+import { bootstrapProductionDatabase } from "./database/bootstrap.js";
 
 type CreateAppOptions = {
   configureStatic?: (app: express.Express) => void;
@@ -60,10 +61,26 @@ export const createApp = ({ configureStatic }: CreateAppOptions = {}) => {
 
   app.get(["/health/ready", "/api/health/ready"], async (_req, res) => {
     try {
-      await prisma.user.findFirst({ select: { id: true } });
-      res.json({ status: "ready", service: "story-connect-api", database: "connected", timestamp: new Date().toISOString() });
-    } catch {
-      res.status(503).json({ status: "unhealthy", service: "story-connect-api", database: "disconnected", timestamp: new Date().toISOString() });
+      let userCount = await prisma.user.count();
+      if (userCount === 0) {
+        await bootstrapProductionDatabase();
+        userCount = await prisma.user.count();
+      }
+      res.json({
+        status: "ready",
+        service: "story-connect-api",
+        database: "connected",
+        users: userCount,
+        timestamp: new Date().toISOString()
+      });
+    } catch (err: any) {
+      res.status(503).json({
+        status: "unhealthy",
+        service: "story-connect-api",
+        database: "disconnected",
+        error: err?.message,
+        timestamp: new Date().toISOString()
+      });
     }
   });
 
