@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "cd shared && npx tsc -p tsconfig.json && cd ../client && npx tsc -b && npx vite build && cd .. && node -e \"const fs=require('fs');fs.rmSync('dist',{recursive:true,force:true});fs.cpSync('client/dist','dist',{recursive:true})\"",
+  "buildCommand": "bash build.sh",
   "outputDirectory": "dist",
   "rewrites": [
     {
