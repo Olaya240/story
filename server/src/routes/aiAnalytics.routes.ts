@@ -10,7 +10,7 @@ import {
 export const aiAnalyticsRoutes = Router();
 
 aiAnalyticsRoutes.use(authenticate);
-aiAnalyticsRoutes.use(authorize("ADMINISTRATOR", "HR_MANAGER"));
+aiAnalyticsRoutes.use(authorize("ADMINISTRATOR"));
 
 aiAnalyticsRoutes.get("/overview", getAnalyticsOverview);
 aiAnalyticsRoutes.get("/agents", getAgentUsage);

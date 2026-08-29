@@ -87,11 +87,28 @@ export const listGoals: RequestHandler = async (req, res, next) => {
   }
 };
 
+async function checkGoalScope(user: NonNullable<Express.Request["user"]>, targetEmployeeId: string) {
+  if (targetEmployeeId === user.id) return;
+  if (adminRoles.includes(user.role)) return;
+  if (user.role === "DEPARTMENT_MANAGER") {
+    const targetEmp = await prisma.employee.findUnique({
+      where: { id: targetEmployeeId },
+      include: { department: true }
+    });
+    if (!targetEmp || targetEmp.department.name !== user.department) {
+      throw new ApiError(403, "Department managers can only manage goals for employees in their own department");
+    }
+    return;
+  }
+  throw new ApiError(403, "Permission denied");
+}
+
 export const createGoal: RequestHandler = async (req, res, next) => {
   try {
     const user = getUser(req);
     const body = goalInput.parse(req.body);
     const targetId = (managerRoles.includes(user.role) && body.employeeId) ? body.employeeId : user.id;
+    await checkGoalScope(user, targetId);
 
     const goal = await prisma.goal.create({
       data: {
@@ -143,9 +160,7 @@ export const updateGoal: RequestHandler = async (req, res, next) => {
     const id = req.params.id as string;
     const existing = await prisma.goal.findUnique({ where: { id } });
     if (!existing) throw new ApiError(404, "Goal not found");
-    if (existing.employeeId !== user.id && !managerRoles.includes(user.role)) {
-      throw new ApiError(403, "Permission denied");
-    }
+    await checkGoalScope(user, existing.employeeId);
 
     const body = goalInput.partial().parse(req.body);
     const updated = await prisma.goal.update({
@@ -198,9 +213,7 @@ export const deleteGoal: RequestHandler = async (req, res, next) => {
     const id = req.params.id as string;
     const existing = await prisma.goal.findUnique({ where: { id } });
     if (!existing) throw new ApiError(404, "Goal not found");
-    if (existing.employeeId !== user.id && !managerRoles.includes(user.role)) {
-      throw new ApiError(403, "Permission denied");
-    }
+    await checkGoalScope(user, existing.employeeId);
 
     await prisma.goal.delete({ where: { id } });
     await prisma.auditLog.create({
@@ -693,6 +706,11 @@ export const listPromotions: RequestHandler = async (req, res, next) => {
 
     if (!managerRoles.includes(user.role)) {
       where.employeeId = user.id;
+    } else if (user.role === "DEPARTMENT_MANAGER") {
+      where.OR = [
+        { employee: { department: { name: user.department } } },
+        { nominatorId: user.id }
+      ];
     }
     if (status) where.status = status;
 
@@ -722,6 +740,15 @@ export const createPromotion: RequestHandler = async (req, res, next) => {
       toTitle: z.string().trim().min(2),
       notes: z.string().trim().max(2000).optional(),
     }).parse(req.body);
+
+    const targetEmp = await prisma.employee.findUnique({
+      where: { id: body.employeeId },
+      include: { department: true }
+    });
+    if (!targetEmp) throw new ApiError(404, "Employee not found");
+    if (user.role === "DEPARTMENT_MANAGER" && targetEmp.department.name !== user.department) {
+      throw new ApiError(403, "Department managers can only nominate employees in their own department");
+    }
 
     const promotion = await prisma.promotion.create({
       data: {

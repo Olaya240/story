@@ -140,6 +140,21 @@ export const getEmployee: RequestHandler = async (req, res, next) => {
       return;
     }
 
+    const isOwn = req.user?.id === emp.id;
+    if (req.user?.role === "ADMINISTRATOR" || req.user?.role === "HR_MANAGER") {
+      // Full access
+    } else if (req.user?.role === "DEPARTMENT_MANAGER") {
+      if (!isOwn && emp.department.name !== req.user.department) {
+        next(new ApiError(403, "You do not have authorization to view employee data outside your department"));
+        return;
+      }
+    } else {
+      if (!isOwn) {
+        next(new ApiError(403, "Employees are not authorized to access another employee's private profile"));
+        return;
+      }
+    }
+
     const employee = {
       id: emp.id,
       name: emp.name,

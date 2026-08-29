@@ -158,8 +158,8 @@ moduleRoutes.get("/dashboard/admin", authorize("ADMINISTRATOR"), getAdminDashboa
 moduleRoutes.get("/dashboard/hr", authorize(...adminRoles), getHrDashboard);
 moduleRoutes.get("/manager/dashboard", authorize(...managerRoles), getManagerDashboard);
 
-moduleRoutes.get("/employees", listEmployees);
-moduleRoutes.get("/employees/:id", validate({ params: idParams }), getEmployee);
+moduleRoutes.get("/employees", authorize(...managerRoles), listEmployees);
+moduleRoutes.get("/employees/:id", authorize(...managerRoles), validate({ params: idParams }), getEmployee);
 moduleRoutes.post("/employees", authorize(...adminRoles), createEmployee);
 moduleRoutes.patch("/employees/:id", authorize(...adminRoles), validate({ params: idParams }), updateEmployee);
 moduleRoutes.delete("/employees/:id", authorize(...adminRoles), validate({ params: idParams }), deleteEmployee);
@@ -303,14 +303,14 @@ moduleRoutes.get("/knowledge/:id", getKnowledgeDocument);
 moduleRoutes.post("/knowledge", authorize(...adminRoles), createKnowledgeDocument);
 moduleRoutes.delete("/knowledge/:id", authorize(...adminRoles), deleteKnowledgeDocument);
 
-moduleRoutes.get("/admin/ai/analytics/overview", authorize(...managerRoles), getAiAnalyticsOverview);
+moduleRoutes.get("/admin/ai/analytics/overview", authorize("ADMINISTRATOR"), getAiAnalyticsOverview);
 
 moduleRoutes.post("/upload", handleFileUpload);
 moduleRoutes.get("/search", globalSearch);
 
-moduleRoutes.get("/audit-logs", authorize(...adminRoles), listAuditLogs);
-moduleRoutes.get("/admin/audit-logs", authorize(...adminRoles), listAuditLogs);
-moduleRoutes.get("/admin/ai-settings", authorize(...adminRoles), getAiSettings);
-moduleRoutes.patch("/admin/ai-settings", authorize(...adminRoles), updateAiSettings);
+moduleRoutes.get("/audit-logs", authorize("ADMINISTRATOR"), listAuditLogs);
+moduleRoutes.get("/admin/audit-logs", authorize("ADMINISTRATOR"), listAuditLogs);
+moduleRoutes.get("/admin/ai-settings", authorize("ADMINISTRATOR"), getAiSettings);
+moduleRoutes.patch("/admin/ai-settings", authorize("ADMINISTRATOR"), updateAiSettings);
 
 moduleRoutes.get("/dashboard/kpis", getDashboard);

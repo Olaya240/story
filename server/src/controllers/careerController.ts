@@ -1086,12 +1086,27 @@ async function computeDynamicCareerProgress(employeeId: string) {
   };
 }
 
+async function checkEmployeeScope(user: NonNullable<Express.Request["user"]>, targetEmployeeId: string): Promise<string> {
+  if (targetEmployeeId === user.id) return targetEmployeeId;
+  if (adminRoles.includes(user.role as any)) return targetEmployeeId;
+  if (user.role === "DEPARTMENT_MANAGER") {
+    const targetEmp = await prisma.employee.findUnique({
+      where: { id: targetEmployeeId },
+      include: { department: true }
+    });
+    if (!targetEmp || targetEmp.department.name !== user.department) {
+      throw new ApiError(403, "Department managers can only access career data for employees in their own department");
+    }
+    return targetEmployeeId;
+  }
+  throw new ApiError(403, "Employees are not authorized to access another employee's career data");
+}
+
 export const getCareerTimeline: RequestHandler = async (req, res, next) => {
   try {
     const user = getUser(req);
-    const targetEmployeeId = typeof req.query.employeeId === "string" && managerRoles.includes(user.role as any)
-      ? req.query.employeeId
-      : user.id;
+    const requestedId = typeof req.query.employeeId === "string" ? req.query.employeeId : user.id;
+    const targetEmployeeId = await checkEmployeeScope(user, requestedId);
 
     // Fetch Development Plan and Milestones
     let [devPlan, milestones, careerMetrics] = await Promise.all([
@@ -1243,11 +1258,8 @@ export const createCareerMilestone: RequestHandler = async (req, res, next) => {
     const user = getUser(req);
     const body = milestoneInputSchema.parse(req.body);
 
-    const targetEmployeeId = body.employeeId || user.id;
-
-    if (targetEmployeeId !== user.id && !managerRoles.includes(user.role as any)) {
-      throw new ApiError(403, "Only managers and HR can create milestones for other employees");
-    }
+    const requestedId = body.employeeId || user.id;
+    const targetEmployeeId = await checkEmployeeScope(user, requestedId);
 
     const milestone = await prisma.careerMilestone.create({
       data: {
@@ -1280,9 +1292,7 @@ export const updateCareerMilestone: RequestHandler = async (req, res, next) => {
     const existing = await prisma.careerMilestone.findUnique({ where: { id } });
     if (!existing) throw new ApiError(404, "Career milestone not found");
 
-    if (existing.employeeId !== user.id && !managerRoles.includes(user.role as any)) {
-      throw new ApiError(403, "Permission denied to update this milestone");
-    }
+    await checkEmployeeScope(user, existing.employeeId);
 
     const updated = await prisma.careerMilestone.update({
       where: { id },
@@ -1309,9 +1319,8 @@ export const updateCareerMilestone: RequestHandler = async (req, res, next) => {
 export const getCareerDevelopmentPlan: RequestHandler = async (req, res, next) => {
   try {
     const user = getUser(req);
-    const targetEmployeeId = typeof req.query.employeeId === "string" && managerRoles.includes(user.role as any)
-      ? req.query.employeeId
-      : user.id;
+    const requestedId = typeof req.query.employeeId === "string" ? req.query.employeeId : user.id;
+    const targetEmployeeId = await checkEmployeeScope(user, requestedId);
 
     let plan = await prisma.careerDevelopmentPlan.findUnique({
       where: { employeeId: targetEmployeeId },
@@ -1352,11 +1361,8 @@ export const updateCareerDevelopmentPlan: RequestHandler = async (req, res, next
   try {
     const user = getUser(req);
     const body = developmentPlanSchema.parse(req.body);
-    const targetEmployeeId = body.employeeId || user.id;
-
-    if (targetEmployeeId !== user.id && !managerRoles.includes(user.role as any)) {
-      throw new ApiError(403, "Permission denied to update development plan for another employee");
-    }
+    const requestedId = body.employeeId || user.id;
+    const targetEmployeeId = await checkEmployeeScope(user, requestedId);
 
     const metrics = await computeDynamicCareerProgress(targetEmployeeId);
 

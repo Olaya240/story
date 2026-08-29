@@ -345,7 +345,9 @@ export const getMyTeam: RequestHandler = async (req, res, next) => {
     }
 
     const department =
-      typeof req.query.department === "string" ? req.query.department : user.department;
+      (user.role === "ADMINISTRATOR" || user.role === "HR_MANAGER") && typeof req.query.department === "string"
+        ? req.query.department
+        : user.department;
 
     const members = await prisma.employee.findMany({
       where: { department: { name: department } },
