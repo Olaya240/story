@@ -1,4 +1,5 @@
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { Loader2 } from "lucide-react";
 import { AppLayout } from "@/layouts/AppLayout";
 import { useAuth } from "@/contexts/AuthContext";
 import { RoleGuard } from "@/components/auth/RoleGuard";
@@ -34,8 +35,22 @@ import PerformancePage from "@/pages/PerformancePage";
 import KnowledgeBasePage from "@/pages/KnowledgeBasePage";
 
 function ProtectedRoute() {
-  const { isAuthenticated } = useAuth();
-  return isAuthenticated ? <AppLayout /> : <Navigate to="/login" replace />;
+  const { isInitializing, isAuthenticated } = useAuth();
+  const location = useLocation();
+
+  if (isInitializing) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center bg-[#14171A] text-white">
+        <div className="size-10 rounded-2xl bg-[#C9A227]/15 border border-[#C9A227]/40 flex items-center justify-center mb-4">
+          <Loader2 className="size-5 text-[#C9A227] animate-spin" />
+        </div>
+        <p className="text-xs uppercase tracking-[0.2em] text-[#C9A227] font-semibold">Story Connect</p>
+        <p className="text-xs text-white/40 mt-1">Verifying authenticated session…</p>
+      </div>
+    );
+  }
+
+  return isAuthenticated ? <AppLayout /> : <Navigate to="/login" replace state={{ from: location }} />;
 }
 
 export default function App() {
@@ -49,6 +64,7 @@ export default function App() {
       <Route path="/app" element={<ProtectedRoute />}>
         {/* Dynamic Role-Based Dashboard Dispatcher */}
         <Route index element={<DashboardPage />} />
+        <Route path="dashboard" element={<Navigate to="/app" replace />} />
 
         {/* Directory & Team Management */}
         <Route
@@ -187,7 +203,7 @@ export default function App() {
         <Route
           path="settings"
           element={
-            <RoleGuard allowedRoles={["ADMINISTRATOR", "HR_MANAGER"]}>
+            <RoleGuard allowedRoles={["ADMINISTRATOR", "HR_MANAGER", "DEPARTMENT_MANAGER", "EMPLOYEE"]}>
               <SettingsPage />
             </RoleGuard>
           }

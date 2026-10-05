@@ -22,6 +22,10 @@ import {
   Users,
 } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
+import { api } from "@/services/api";
+import { useAuth } from "@/contexts/AuthContext";
+import { toast } from "sonner";
+import type { AuthUser } from "@story/shared";
 
 /* ─── Brand tokens ───────────────────────────────────────────────── */
 const GOLD         = "#C9A227";
@@ -280,19 +284,29 @@ function PwStrength({ value }: { value: string }) {
   );
 }
 
-/* ─── Step 1: Company Profile ────────────────────────────────────── */
-function Step1({ onNext }: { onNext: () => void }) {
-  const [vals, setVals]     = useState({ company: "", location: "", sector: "Hospitality & Leisure" });
-  const [errors, setErrors] = useState<Record<string, string>>({});
+type RegisterFormData = {
+  company: string;
+  location: string;
+  sector: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  password: string;
+  brandColor: string;
+};
 
-  const set = (k: string) =>
-    (ev: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
-      setVals((v) => ({ ...v, [k]: ev.target.value }));
+/* ─── Step 1: Company Profile ────────────────────────────────────── */
+function Step1({ data, update, onNext }: {
+  data: RegisterFormData;
+  update: (p: Partial<RegisterFormData>) => void;
+  onNext: () => void;
+}) {
+  const [errors, setErrors] = useState<Record<string, string>>({});
 
   const handleNext = () => {
     const e: Record<string, string> = {};
-    if (!vals.company.trim()) e.company = "Legal company name is required.";
-    if (!vals.location.trim()) e.location = "Primary location is required.";
+    if (!data.company.trim()) e.company = "Legal company name is required.";
+    if (!data.location.trim()) e.location = "Primary location is required.";
     if (Object.keys(e).length) { setErrors(e); return; }
     onNext();
   };
@@ -314,7 +328,13 @@ function Step1({ onNext }: { onNext: () => void }) {
         <label htmlFor="reg-company" className={labelCls}>Legal Company Name</label>
         <InputWrap>
           <Shield className={iconCls} />
-          <input id="reg-company" placeholder="e.g. Grand Horizon Resorts" value={vals.company} onChange={set("company")} className={inputCls} />
+          <input
+            id="reg-company"
+            placeholder="e.g. Grand Horizon Resorts"
+            value={data.company}
+            onChange={(e) => update({ company: e.target.value })}
+            className={inputCls}
+          />
         </InputWrap>
         <FieldErr message={errors.company} />
       </div>
@@ -323,7 +343,13 @@ function Step1({ onNext }: { onNext: () => void }) {
         <label htmlFor="reg-location" className={labelCls}>Primary Location</label>
         <InputWrap>
           <Globe className={iconCls} />
-          <input id="reg-location" placeholder="City, Country" value={vals.location} onChange={set("location")} className={inputCls} />
+          <input
+            id="reg-location"
+            placeholder="City, Country"
+            value={data.location}
+            onChange={(e) => update({ location: e.target.value })}
+            className={inputCls}
+          />
         </InputWrap>
         <FieldErr message={errors.location} />
       </div>
@@ -331,7 +357,12 @@ function Step1({ onNext }: { onNext: () => void }) {
       <div>
         <label htmlFor="reg-sector" className={labelCls}>Industry Sector</label>
         <InputWrap>
-          <select id="reg-sector" value={vals.sector} onChange={set("sector")} className={`${inputCls} [&>option]:bg-[#14171A] [&>option]:text-white`}>
+          <select
+            id="reg-sector"
+            value={data.sector}
+            onChange={(e) => update({ sector: e.target.value })}
+            className={`${inputCls} [&>option]:bg-[#14171A] [&>option]:text-white`}
+          >
             <option>Hospitality &amp; Leisure</option>
             <option>Luxury Real Estate</option>
             <option>Bespoke Concierge</option>
@@ -350,21 +381,21 @@ function Step1({ onNext }: { onNext: () => void }) {
 }
 
 /* ─── Step 2: Admin Account ──────────────────────────────────────── */
-function Step2({ onBack, onNext }: { onBack: () => void; onNext: () => void }) {
+function Step2({ data, update, onBack, onNext }: {
+  data: RegisterFormData;
+  update: (p: Partial<RegisterFormData>) => void;
+  onBack: () => void;
+  onNext: () => void;
+}) {
   const [showPw, setShowPw] = useState(false);
-  const [vals, setVals]     = useState({ firstName: "", lastName: "", email: "", password: "" });
   const [errors, setErrors] = useState<Record<string, string>>({});
-
-  const set = (k: string) =>
-    (ev: React.ChangeEvent<HTMLInputElement>) =>
-      setVals((v) => ({ ...v, [k]: ev.target.value }));
 
   const handleNext = () => {
     const e: Record<string, string> = {};
-    if (!vals.firstName.trim()) e.firstName = "First name is required.";
-    if (!vals.lastName.trim())  e.lastName  = "Last name is required.";
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(vals.email)) e.email = "Enter a valid work email.";
-    if (vals.password.length < 8) e.password = "Password must be at least 8 characters.";
+    if (!data.firstName.trim()) e.firstName = "First name is required.";
+    if (!data.lastName.trim())  e.lastName  = "Last name is required.";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) e.email = "Enter a valid work email.";
+    if (data.password.length < 8) e.password = "Password must be at least 8 characters.";
     if (Object.keys(e).length) { setErrors(e); return; }
     onNext();
   };
@@ -386,14 +417,26 @@ function Step2({ onBack, onNext }: { onBack: () => void; onNext: () => void }) {
         <div>
           <label htmlFor="reg-first" className={labelCls}>First Name</label>
           <InputWrap>
-            <input id="reg-first" placeholder="Jane" value={vals.firstName} onChange={set("firstName")} className={inputCls} />
+            <input
+              id="reg-first"
+              placeholder="Jane"
+              value={data.firstName}
+              onChange={(e) => update({ firstName: e.target.value })}
+              className={inputCls}
+            />
           </InputWrap>
           <FieldErr message={errors.firstName} />
         </div>
         <div>
           <label htmlFor="reg-last" className={labelCls}>Last Name</label>
           <InputWrap>
-            <input id="reg-last" placeholder="Smith" value={vals.lastName} onChange={set("lastName")} className={inputCls} />
+            <input
+              id="reg-last"
+              placeholder="Smith"
+              value={data.lastName}
+              onChange={(e) => update({ lastName: e.target.value })}
+              className={inputCls}
+            />
           </InputWrap>
           <FieldErr message={errors.lastName} />
         </div>
@@ -403,7 +446,15 @@ function Step2({ onBack, onNext }: { onBack: () => void; onNext: () => void }) {
         <label htmlFor="reg-email" className={labelCls}>Work Email</label>
         <InputWrap>
           <Mail className={iconCls} />
-          <input id="reg-email" type="email" placeholder="admin@enterprise.com" autoComplete="email" value={vals.email} onChange={set("email")} className={inputCls} />
+          <input
+            id="reg-email"
+            type="email"
+            placeholder="admin@enterprise.com"
+            autoComplete="email"
+            value={data.email}
+            onChange={(e) => update({ email: e.target.value })}
+            className={inputCls}
+          />
         </InputWrap>
         <FieldErr message={errors.email} />
       </div>
@@ -417,8 +468,8 @@ function Step2({ onBack, onNext }: { onBack: () => void; onNext: () => void }) {
             type={showPw ? "text" : "password"}
             placeholder="••••••••••••"
             autoComplete="new-password"
-            value={vals.password}
-            onChange={set("password")}
+            value={data.password}
+            onChange={(e) => update({ password: e.target.value })}
             className={inputCls}
           />
           <button
@@ -430,7 +481,7 @@ function Step2({ onBack, onNext }: { onBack: () => void; onNext: () => void }) {
           </button>
         </InputWrap>
         <FieldErr message={errors.password} />
-        <PwStrength value={vals.password} />
+        <PwStrength value={data.password} />
       </div>
 
       <div className="flex gap-3 pt-2">
@@ -452,15 +503,23 @@ function Step2({ onBack, onNext }: { onBack: () => void; onNext: () => void }) {
   );
 }
 
-/* ─── Step 3: Brand Identity ─────────────────────────────────────── */
-function Step3({ onBack, onFinish }: { onBack: () => void; onFinish: () => void }) {
-  const [selected,     setSelected]     = useState(0);
+/* ─── Step 3: Brand Identity & Submission ────────────────────────── */
+function Step3({ data, update, onBack, onComplete }: {
+  data: RegisterFormData;
+  update: (p: Partial<RegisterFormData>) => void;
+  onBack: () => void;
+  onComplete: () => Promise<void>;
+}) {
+  const [selected, setSelected] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleFinish = async () => {
     setIsSubmitting(true);
-    await new Promise((r) => setTimeout(r, 1200));
-    onFinish();
+    try {
+      await onComplete();
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const labelCls = "block text-xs font-semibold uppercase tracking-widest mb-2 text-white/50";
@@ -474,7 +533,7 @@ function Step3({ onBack, onFinish }: { onBack: () => void; onFinish: () => void 
         <p className="text-xs text-white/40 mt-1">Customize the portal to mirror your brand's aesthetic.</p>
       </div>
 
-      {/* Logo Upload */}
+      {/* Logo Upload Display */}
       <div>
         <label className={labelCls}>Brand Logo</label>
         <div
@@ -485,15 +544,8 @@ function Step3({ onBack, onFinish }: { onBack: () => void; onFinish: () => void 
             <ImageIcon className="size-6 text-white/30" />
           </div>
           <div>
-            <p className="text-sm font-semibold text-white">Upload Brand Logo</p>
-            <p className="text-xs text-white/40 mt-0.5">PNG, SVG or WEBP · Max 2 MB</p>
-            <button
-              type="button"
-              className="mt-1.5 text-xs font-bold uppercase tracking-wider transition-colors"
-              style={{ color: GOLD }}
-            >
-              Select File
-            </button>
+            <p className="text-sm font-semibold text-white">Default Luxury Branding Active</p>
+            <p className="text-xs text-white/40 mt-0.5">Asset storage automatically configured for {data.company || "Enterprise"}</p>
           </div>
         </div>
       </div>
@@ -506,7 +558,10 @@ function Step3({ onBack, onFinish }: { onBack: () => void; onFinish: () => void 
             <button
               key={color}
               type="button"
-              onClick={() => setSelected(i)}
+              onClick={() => {
+                setSelected(i);
+                update({ brandColor: color });
+              }}
               className="size-9 rounded-full transition-transform hover:scale-110 focus:outline-none"
               style={{
                 backgroundColor: color,
@@ -515,13 +570,6 @@ function Step3({ onBack, onFinish }: { onBack: () => void; onFinish: () => void 
               }}
             />
           ))}
-          <button
-            type="button"
-            className="flex size-9 items-center justify-center rounded-full border transition-colors border-white/10 hover:border-white/30"
-            style={{ background: "rgba(255,255,255,0.04)" }}
-          >
-            <Plus className="size-4 text-white/30" />
-          </button>
         </div>
       </div>
 
@@ -532,9 +580,9 @@ function Step3({ onBack, onFinish }: { onBack: () => void; onFinish: () => void 
       >
         <ShieldCheck className="mt-0.5 size-5 shrink-0" style={{ color: GOLD }} />
         <div>
-          <p className="text-sm font-semibold text-white">White-label Ready</p>
+          <p className="text-sm font-semibold text-white">Enterprise Ready</p>
           <p className="text-xs text-white/50 mt-0.5 leading-relaxed">
-            Your branding will be applied across all dashboard modules and news feeds.
+            Your workspace will be provisioned in the central PostgreSQL database with full role-based governance.
           </p>
         </div>
       </div>
@@ -543,7 +591,8 @@ function Step3({ onBack, onFinish }: { onBack: () => void; onFinish: () => void 
         <button
           type="button"
           onClick={onBack}
-          className="flex-1 h-12 rounded-xl text-xs font-semibold uppercase tracking-widest transition-all text-white/70 hover:text-white border border-white/10 hover:border-white/20 active:scale-95"
+          disabled={isSubmitting}
+          className="flex-1 h-12 rounded-xl text-xs font-semibold uppercase tracking-widest transition-all text-white/70 hover:text-white border border-white/10 hover:border-white/20 active:scale-95 disabled:opacity-50"
           style={{ background: "rgba(255,255,255,0.04)" }}
         >
           Back
@@ -551,7 +600,7 @@ function Step3({ onBack, onFinish }: { onBack: () => void; onFinish: () => void 
         <div className="flex-[2]">
           <GoldBtn onClick={handleFinish} disabled={isSubmitting}>
             {isSubmitting ? (
-              <><Loader2 className="size-4 animate-spin" /> Registering…</>
+              <><Loader2 className="size-4 animate-spin" /> Provisioning Workspace…</>
             ) : (
               <><CheckCircle2 className="size-4" /> Finalize Registration</>
             )}
@@ -564,13 +613,50 @@ function Step3({ onBack, onFinish }: { onBack: () => void; onFinish: () => void 
 
 /* ─── Page ───────────────────────────────────────────────────────── */
 export default function RegisterPage() {
-  const navigate       = useNavigate();
-  const [step,      setStep]      = useState(1);
+  const navigate = useNavigate();
+  const { setAuthSession } = useAuth();
+  const [step, setStep] = useState(1);
   const [direction, setDirection] = useState(1);
+
+  const [formData, setFormData] = useState<RegisterFormData>({
+    company: "",
+    location: "",
+    sector: "Hospitality & Leisure",
+    firstName: "",
+    lastName: "",
+    email: "",
+    password: "",
+    brandColor: BRAND_COLORS[0] ?? "#C9A227",
+  });
+
+  const updateFormData = (patch: Partial<RegisterFormData>) => {
+    setFormData((prev) => ({ ...prev, ...patch }));
+  };
 
   const goTo = (next: number) => {
     setDirection(next > step ? 1 : -1);
     setStep(next);
+  };
+
+  const handleCompleteRegistration = async () => {
+    try {
+      const payload = {
+        name: `${formData.firstName.trim()} ${formData.lastName.trim()}`,
+        email: formData.email.trim(),
+        password: formData.password,
+        departmentName: formData.company.trim() || "Operations",
+        title: "Principal Administrator"
+      };
+
+      const { data } = await api.post<{ user: AuthUser; token: string }>("/auth/register", payload);
+      setAuthSession(data.user, data.token);
+      toast.success("Account registered successfully! Welcome to Story Connect.");
+      navigate("/app");
+    } catch (err: any) {
+      const message = err?.response?.data?.message || "Failed to register account. Please check your credentials.";
+      toast.error(message);
+      throw err;
+    }
   };
 
   return (
@@ -633,9 +719,9 @@ export default function RegisterPage() {
               animate="center"
               exit="exit"
             >
-              {step === 1 && <Step1 onNext={() => goTo(2)} />}
-              {step === 2 && <Step2 onBack={() => goTo(1)} onNext={() => goTo(3)} />}
-              {step === 3 && <Step3 onBack={() => goTo(2)} onFinish={() => navigate("/login")} />}
+              {step === 1 && <Step1 data={formData} update={updateFormData} onNext={() => goTo(2)} />}
+              {step === 2 && <Step2 data={formData} update={updateFormData} onBack={() => goTo(1)} onNext={() => goTo(3)} />}
+              {step === 3 && <Step3 data={formData} update={updateFormData} onBack={() => goTo(2)} onComplete={handleCompleteRegistration} />}
             </motion.div>
           </AnimatePresence>
 

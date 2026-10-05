@@ -17,6 +17,8 @@ import {
   Users,
 } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
+import { api } from "@/services/api";
+import { toast } from "sonner";
 
 /* ─── Brand tokens ───────────────────────────────────────────────── */
 const GOLD      = "#C9A227";
@@ -191,7 +193,7 @@ function GoldBtn({ children, disabled, type = "submit" }: {
 }
 
 /* ─── Step 1: Email ──────────────────────────────────────────────── */
-function StepEmail({ onNext }: { onNext: () => void }) {
+function StepEmail({ onNext }: { onNext: (email: string, code?: string) => void }) {
   const [email,   setEmail]   = useState("");
   const [error,   setError]   = useState("");
   const [loading, setLoading] = useState(false);
@@ -204,9 +206,15 @@ function StepEmail({ onNext }: { onNext: () => void }) {
     }
     setError("");
     setLoading(true);
-    await new Promise((r) => setTimeout(r, 900));
-    setLoading(false);
-    onNext();
+    try {
+      const { data } = await api.post<{ message: string; resetToken?: string }>("/auth/forgot-password", { email });
+      toast.success(data.message || "Verification code dispatched.");
+      onNext(email, data.resetToken);
+    } catch (err: any) {
+      setError(err?.response?.data?.message || "Could not send verification code. Please check your email.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   const labelCls = "block text-xs font-semibold uppercase tracking-widest mb-2 text-white/50";
@@ -253,29 +261,80 @@ function StepEmail({ onNext }: { onNext: () => void }) {
   );
 }
 
-/* ─── Step 2: OTP Verification ───────────────────────────────────── */
-function StepVerify({ onBack, onNext }: { onBack: () => void; onNext: () => void }) {
+/* ─── Step 2: OTP Verification & New Password ───────────────────── */
+function StepVerify({ email, initialCode, onBack, onNext }: {
+  email: string;
+  initialCode?: string;
+  onBack: () => void;
+  onNext: () => void;
+}) {
   const refs = useRef<Array<HTMLInputElement | null>>([]);
+  const [digits, setDigits] = useState<string[]>(() => {
+    if (initialCode && initialCode.length === 6) {
+      return initialCode.split("");
+    }
+    return Array(6).fill("");
+  });
+  const [password, setPassword] = useState("");
+  const [showPw, setShowPw] = useState(false);
+  const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const [resent,  setResent]  = useState(false);
+  const [resent, setResent] = useState(false);
 
   const handleInput = (i: number, val: string) => {
-    if (val.length === 1 && i < 5) refs.current[i + 1]?.focus();
+    const next = [...digits];
+    next[i] = val.slice(-1);
+    setDigits(next);
+    if (val && i < 5) refs.current[i + 1]?.focus();
   };
+
   const handleKeyDown = (i: number, e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Backspace" && !e.currentTarget.value && i > 0) refs.current[i - 1]?.focus();
+    if (e.key === "Backspace" && !digits[i] && i > 0) {
+      refs.current[i - 1]?.focus();
+    }
   };
+
+  const handleResend = async () => {
+    try {
+      const { data } = await api.post<{ message: string; resetToken?: string }>("/auth/forgot-password", { email });
+      setResent(true);
+      toast.success(data.message || "New code sent.");
+      if (data.resetToken && data.resetToken.length === 6) {
+        setDigits(data.resetToken.split(""));
+      }
+      setTimeout(() => setResent(false), 3000);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Failed to resend verification code.");
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const token = digits.join("");
+    if (token.length < 6) {
+      setError("Please enter the complete 6-digit verification code.");
+      return;
+    }
+    if (password.length < 8) {
+      setError("New password must be at least 8 characters.");
+      return;
+    }
+
+    setError("");
     setLoading(true);
-    await new Promise((r) => setTimeout(r, 900));
-    setLoading(false);
-    onNext();
+    try {
+      await api.post("/auth/reset-password", { token, password });
+      toast.success("Password reset successfully! You can now log in.");
+      onNext();
+    } catch (err: any) {
+      setError(err?.response?.data?.message || "Invalid or expired verification code.");
+    } finally {
+      setLoading(false);
+    }
   };
-  const handleResend = () => {
-    setResent(true);
-    setTimeout(() => setResent(false), 3000);
-  };
+
+  const labelCls = "block text-xs font-semibold uppercase tracking-widest mb-2 text-white/50";
+  const inputCls = "w-full bg-transparent text-sm outline-none placeholder:text-white/30 text-white";
 
   return (
     <div className="space-y-5">
@@ -291,7 +350,7 @@ function StepVerify({ onBack, onNext }: { onBack: () => void; onNext: () => void
           Verification Code
         </h2>
         <p className="text-xs text-white/40 mt-1">
-          We've sent a 6-digit verification code to your email.
+          Enter the 6-digit code sent to <span className="text-[#C9A227] font-semibold">{email}</span> and your new password.
         </p>
       </div>
 
@@ -304,6 +363,7 @@ function StepVerify({ onBack, onNext }: { onBack: () => void; onNext: () => void
               type="text"
               inputMode="numeric"
               maxLength={1}
+              value={digits[i] || ""}
               onChange={(e) => handleInput(i, e.target.value)}
               onKeyDown={(e) => handleKeyDown(i, e)}
               className="h-14 w-full rounded-xl border text-center text-xl font-bold text-white outline-none transition-all focus:border-[#C9A227]"
@@ -314,6 +374,31 @@ function StepVerify({ onBack, onNext }: { onBack: () => void; onNext: () => void
             />
           ))}
         </div>
+
+        <div>
+          <label htmlFor="fp-new-password" className={labelCls}>New Password (min 8 chars)</label>
+          <InputWrap>
+            <LockKeyhole className="size-4 shrink-0 text-white/30" />
+            <input
+              id="fp-new-password"
+              type={showPw ? "text" : "password"}
+              placeholder="Enter new password"
+              autoComplete="new-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className={inputCls}
+            />
+            <button
+              type="button"
+              onClick={() => setShowPw((v) => !v)}
+              className="shrink-0 text-white/30 hover:text-white/70 transition-colors"
+            >
+              <KeyRound className="size-4" />
+            </button>
+          </InputWrap>
+        </div>
+
+        {error && <p role="alert" className="text-xs font-medium text-red-400">{error}</p>}
 
         <div className="text-center">
           <button
@@ -329,9 +414,9 @@ function StepVerify({ onBack, onNext }: { onBack: () => void; onNext: () => void
 
         <GoldBtn disabled={loading}>
           {loading ? (
-            <><Loader2 className="size-4 animate-spin" /> Verifying…</>
+            <><Loader2 className="size-4 animate-spin" /> Updating password…</>
           ) : (
-            <>Verify &amp; Continue <ArrowRight className="size-4" /></>
+            <>Reset Password &amp; Continue <ArrowRight className="size-4" /></>
           )}
         </GoldBtn>
       </form>
@@ -355,10 +440,10 @@ function StepSuccess({ onSignIn }: { onSignIn: () => void }) {
 
       <div>
         <h2 className="text-2xl font-bold text-white" style={{ fontFamily: "'Fraunces', Georgia, serif" }}>
-          Identity Verified
+          Password Reset Complete
         </h2>
-        <p className="text-sm text-white/50 mt-2 leading-relaxed max-w-[260px] mx-auto">
-          Your identity has been confirmed. You can now sign in with your reset password.
+        <p className="text-sm text-white/50 mt-2 leading-relaxed max-w-[280px] mx-auto">
+          Your credentials have been securely updated in the database. You may now log in to Story Connect.
         </p>
       </div>
 
@@ -407,8 +492,10 @@ function ProgressDots({ step }: { step: Step }) {
 
 /* ─── Page ───────────────────────────────────────────────────────── */
 export default function ForgotPasswordPage() {
-  const navigate       = useNavigate();
+  const navigate = useNavigate();
   const [step, setStep] = useState<Step>("email");
+  const [email, setEmail] = useState("");
+  const [code, setCode] = useState<string | undefined>();
 
   return (
     <div className="min-h-screen grid lg:grid-cols-2" style={{ backgroundColor: CHARCOAL }}>
@@ -454,8 +541,23 @@ export default function ForgotPasswordPage() {
               animate="center"
               exit="exit"
             >
-              {step === "email"   && <StepEmail  onNext={() => setStep("verify")} />}
-              {step === "verify"  && <StepVerify onBack={() => setStep("email")} onNext={() => setStep("success")} />}
+              {step === "email" && (
+                <StepEmail
+                  onNext={(em, cd) => {
+                    setEmail(em);
+                    setCode(cd);
+                    setStep("verify");
+                  }}
+                />
+              )}
+              {step === "verify" && (
+                <StepVerify
+                  email={email}
+                  initialCode={code}
+                  onBack={() => setStep("email")}
+                  onNext={() => setStep("success")}
+                />
+              )}
               {step === "success" && <StepSuccess onSignIn={() => navigate("/login")} />}
             </motion.div>
           </AnimatePresence>

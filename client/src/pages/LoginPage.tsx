@@ -54,60 +54,12 @@ type ForgotForm = z.infer<typeof forgotSchema>;
 type ResetForm  = z.infer<typeof resetSchema>;
 type AuthMode   = "login" | "forgot" | "reset";
 
-/* ─── Dev-only autofill ──────────────────────────────────────────── */
-const isDev      = import.meta.env.DEV;
-const demoLogin  = isDev ? { email: "redoine.elfakir@hotels-story.com", password: "StoryConnect2026!" } : { email: "", password: "" };
-const demoForgot = isDev ? { email: "redoine.elfakir@hotels-story.com" } : { email: "" };
-const demoReset  = isDev ? { token: "demo-reset-token", password: "StoryConnect2026!" } : { token: "", password: "" };
-
-/* ─── Demo roles ─────────────────────────────────────────────────── */
-const DEMO_ROLES = [
-  { icon: Crown, role: "HR Manager",   name: "Sophia Laurent",   email: "sophia.laurent@hotels-story.com" },
-  { icon: Building2, role: "Dept Manager", name: "Redoine El Fakir", email: "redoine.elfakir@hotels-story.com" },
-  { icon: User, role: "Employee",     name: "Rehab Waaziz",     email: "rehab.waaziz@hotels-story.com" },
-  { icon: Shield, role: "Super Admin",  name: "Arthur Pendelton", email: "arthur.pendelton@hotels-story.com" },
-];
-
 /* ─── Feature pills (left panel) ────────────────────────────────── */
 const FEATURES = [
   { icon: Users,    label: "Empowered Teams" },
   { icon: Trophy,   label: "Recognize Excellence" },
   { icon: BookOpen, label: "Continuous Learning" },
   { icon: BarChart3,label: "Data-Driven Insights" },
-];
-
-/* ─── Social providers ───────────────────────────────────────────── */
-const SOCIAL = [
-  {
-    id: "google", label: "Google",
-    icon: (
-      <svg viewBox="0 0 24 24" className="size-[18px]">
-        <path fill="#4285F4" d="M23.52 12.27c0-.85-.08-1.67-.22-2.45H12v4.64h6.47a5.53 5.53 0 0 1-2.4 3.63v3h3.87c2.27-2.09 3.58-5.17 3.58-8.82Z" />
-        <path fill="#34A853" d="M12 24c3.24 0 5.96-1.07 7.94-2.91l-3.87-3c-1.08.72-2.45 1.15-4.07 1.15-3.13 0-5.78-2.11-6.73-4.96H1.27v3.1A12 12 0 0 0 12 24Z" />
-        <path fill="#FBBC05" d="M5.27 14.28a7.2 7.2 0 0 1 0-4.56v-3.1H1.27a12 12 0 0 0 0 10.76l4-3.1Z" />
-        <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.44-3.44C17.95 1.19 15.23 0 12 0A12 12 0 0 0 1.27 6.62l4 3.1C6.22 6.86 8.87 4.75 12 4.75Z" />
-      </svg>
-    ),
-  },
-  {
-    id: "microsoft", label: "Microsoft",
-    icon: (
-      <svg viewBox="0 0 24 24" className="size-[18px]">
-        <rect x="1"  y="1"  width="10" height="10" fill="#F25022" />
-        <rect x="13" y="1"  width="10" height="10" fill="#7FBA00" />
-        <rect x="1"  y="13" width="10" height="10" fill="#00A4EF" />
-        <rect x="13" y="13" width="10" height="10" fill="#FFB900" />
-      </svg>
-    ),
-  },
-  {
-    id: "apple", label: "Apple",
-    icon: (
-      <svg viewBox="0 0 24 24" className="size-[18px]" fill={INK}>
-        <path d="M16.36 1.43c0 1.14-.42 2.2-1.25 3.05-.87.9-2.06 1.6-3.16 1.5-.13-1.1.44-2.24 1.24-3.02.86-.86 2.28-1.5 3.17-1.53Zm3.66 16.86c-.32.75-.69 1.44-1.13 2.09-.6.9-1.11 1.53-1.7 2.06-.6.55-1.24.86-1.98.87-.71.02-1.05-.24-1.85-.63-.8-.4-1.53-.63-2.4-.63-.9 0-1.65.24-2.42.63-.79.4-1.19.6-1.87.63-.7.03-1.4-.34-2.02-.9-.61-.55-1.19-1.24-1.77-2.1-.6-.9-1.1-1.95-1.5-3.14-.42-1.28-.63-2.51-.63-3.71 0-1.37.3-2.55.89-3.55.47-.8 1.1-1.44 1.9-1.9.79-.46 1.63-.7 2.55-.72.72-.02 1.42.24 2.32.63.68.29 1.13.44 1.34.44.16 0 .68-.17 1.53-.51.86-.34 1.58-.48 2.19-.44.9.06 1.72.32 2.42.79.62.42 1.13.98 1.5 1.67-.7.43-1.24.94-1.65 1.55-.5.75-.75 1.6-.72 2.53.03 1.1.4 2.02 1.09 2.75.32.35.7.63 1.13.85-.09.28-.19.55-.31.83Z" />
-      </svg>
-    ),
-  },
 ];
 
 /* ─── Password strength ──────────────────────────────────────────── */
@@ -318,9 +270,9 @@ export default function LoginPage() {
   const [success,      setSuccess]      = useState("");
   const [showPassword, setShowPassword] = useState(false);
 
-  const loginForm  = useForm<LoginForm>({  resolver: zodResolver(loginSchema),  defaultValues: demoLogin  });
-  const forgotForm = useForm<ForgotForm>({ resolver: zodResolver(forgotSchema), defaultValues: demoForgot });
-  const resetForm  = useForm<ResetForm>({  resolver: zodResolver(resetSchema),  defaultValues: demoReset  });
+  const loginForm  = useForm<LoginForm>({  resolver: zodResolver(loginSchema),  defaultValues: { email: "", password: "" } });
+  const forgotForm = useForm<ForgotForm>({ resolver: zodResolver(forgotSchema), defaultValues: { email: "" } });
+  const resetForm  = useForm<ResetForm>({  resolver: zodResolver(resetSchema),  defaultValues: { token: "", password: "" } });
 
   const resetPwValue = resetForm.watch("password") ?? "";
 
@@ -469,30 +421,6 @@ export default function LoginPage() {
                 <span className="text-sm" style={{ color: "rgba(251,249,244,0.5)" }}>Remember this device</span>
               </label>
 
-              {/* Demo panel */}
-              <div className="rounded-xl p-4 space-y-3"
-                style={{ background: "rgba(201,162,39,0.06)", border: `1px solid ${GOLD}25` }}>
-                <p className="text-[10px] font-bold uppercase tracking-[0.2em] flex items-center gap-1.5" style={{ color: `${GOLD}cc` }}>
-                  <Zap className="w-3 h-3 text-[#C9A227]" /> Quick demo login
-                </p>
-                <div className="grid grid-cols-2 gap-2">
-                  {DEMO_ROLES.map(({ icon: Icon, role, name, email }) => (
-                    <button key={email} type="button"
-                      onClick={() => { loginForm.setValue("email", email); loginForm.setValue("password", "StoryConnect2026!"); }}
-                      className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[11px] font-semibold transition-all active:scale-95"
-                      style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}
-                      onMouseEnter={e => (e.currentTarget.style.borderColor = `${GOLD}50`)}
-                      onMouseLeave={e => (e.currentTarget.style.borderColor = "rgba(255,255,255,0.08)")}
-                    >
-                      <Icon className="w-4 h-4 text-[#C9A227] shrink-0" />
-                      <div className="min-w-0">
-                        <p className="font-bold truncate text-white/80">{role}</p>
-                        <p className="text-[9px] truncate" style={{ color: "rgba(255,255,255,0.3)" }}>{name}</p>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </div>
 
               {/* Submit */}
               <GoldBtn disabled={loginForm.formState.isSubmitting}>
@@ -500,31 +428,6 @@ export default function LoginPage() {
                   ? <><Loader2 className="size-4 animate-spin" /> Signing in…</>
                   : <>Sign in <ArrowRight className="size-4" /></>}
               </GoldBtn>
-
-              {/* Divider */}
-              <div className="relative text-center">
-                <span className="relative z-10 px-3 text-[11px] font-semibold uppercase tracking-widest"
-                  style={{ backgroundColor: INK, color: "rgba(255,255,255,0.2)" }}>
-                  or continue with
-                </span>
-                <div className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2"
-                  style={{ backgroundColor: "rgba(255,255,255,0.08)" }} />
-              </div>
-
-              {/* Social */}
-              <div className="grid grid-cols-3 gap-3">
-                {SOCIAL.map(p => (
-                  <button key={p.id} type="button"
-                    className="h-11 flex items-center justify-center gap-2 rounded-xl text-xs font-semibold transition-all active:scale-95"
-                    style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", color: "rgba(255,255,255,0.7)" }}
-                    onMouseEnter={e => (e.currentTarget.style.borderColor = "rgba(255,255,255,0.22)")}
-                    onMouseLeave={e => (e.currentTarget.style.borderColor = "rgba(255,255,255,0.1)")}
-                  >
-                    {p.icon}
-                    <span className="hidden sm:inline">{p.label}</span>
-                  </button>
-                ))}
-              </div>
 
               {/* Footer links */}
               <div className="pt-1 space-y-1.5 text-center">
