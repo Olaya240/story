@@ -99,7 +99,8 @@ export const createSharedRateLimiter = (
     }
 
     next();
-  } catch {
+  } catch (err) {
+    console.error("RATE_LIMITER_ERROR", err);
     // Never expose provider errors or fall back to per-process state.
     next(new ApiError(503, "Password reset is temporarily unavailable."));
   }
