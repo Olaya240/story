@@ -45,8 +45,8 @@ const forgotSchema = z.object({
   email: z.string().email("Enter the email linked to your account."),
 });
 const resetSchema = z.object({
-  token:    z.string().min(8, "Reset token must be at least 8 characters."),
-  password: z.string().min(12, "New password must be at least 12 characters."),
+  token:    z.string().min(6, "Reset code must be at least 6 characters."),
+  password: z.string().min(8, "New password must be at least 8 characters."),
 });
 
 type LoginForm  = z.infer<typeof loginSchema>;
@@ -394,14 +394,15 @@ export default function LoginPage() {
               <div>
                 <div className="flex items-center justify-between mb-2">
                   <label htmlFor="l-pw" className={labelCls} style={{ color: "rgba(251,249,244,0.5)", marginBottom: 0 }}>Password</label>
-                  <button type="button" onClick={() => changeMode("forgot")}
+                  <Link
+                    to="/forgot-password"
                     className="text-[11px] font-semibold uppercase tracking-widest transition-colors"
                     style={{ color: GOLD }}
                     onMouseEnter={e => (e.currentTarget.style.color = "#D4AB2E")}
                     onMouseLeave={e => (e.currentTarget.style.color = GOLD)}
                   >
                     Forgot?
-                  </button>
+                  </Link>
                 </div>
                 <InputWrap>
                   <LockKeyhole className={iconCls} />

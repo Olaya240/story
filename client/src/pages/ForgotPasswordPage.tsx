@@ -1,11 +1,13 @@
-import { useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
   ArrowRight,
   BarChart3,
   BookOpen,
   CheckCircle2,
+  Eye,
+  EyeOff,
   KeyRound,
   Loader2,
   LockKeyhole,
@@ -276,16 +278,34 @@ function StepVerify({ email, initialCode, onBack, onNext }: {
     return Array(6).fill("");
   });
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
+  const [showConfirmPw, setShowConfirmPw] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [resent, setResent] = useState(false);
 
   const handleInput = (i: number, val: string) => {
+    const cleaned = val.replace(/\D/g, "");
+    if (!cleaned && val !== "") return;
     const next = [...digits];
-    next[i] = val.slice(-1);
+    next[i] = cleaned.slice(-1);
     setDigits(next);
-    if (val && i < 5) refs.current[i + 1]?.focus();
+    if (cleaned && i < 5) refs.current[i + 1]?.focus();
+  };
+
+  const handlePaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    e.preventDefault();
+    const pasted = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6);
+    if (!pasted) return;
+    const next = [...digits];
+    for (let j = 0; j < pasted.length; j++) {
+      const char = pasted[j];
+      if (char !== undefined) next[j] = char;
+    }
+    setDigits(next);
+    const targetIdx = Math.min(pasted.length, 5);
+    refs.current[targetIdx]?.focus();
   };
 
   const handleKeyDown = (i: number, e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -295,13 +315,15 @@ function StepVerify({ email, initialCode, onBack, onNext }: {
   };
 
   const handleResend = async () => {
+    if (!email) {
+      onBack();
+      return;
+    }
     try {
       const { data } = await api.post<{ message: string; resetToken?: string }>("/auth/forgot-password", { email });
       setResent(true);
+      setError("");
       toast.success(data.message || "New code sent.");
-      if (data.resetToken && data.resetToken.length === 6) {
-        setDigits(data.resetToken.split(""));
-      }
       setTimeout(() => setResent(false), 3000);
     } catch (err: any) {
       toast.error(err?.response?.data?.message || "Failed to resend verification code.");
@@ -319,6 +341,10 @@ function StepVerify({ email, initialCode, onBack, onNext }: {
       setError("New password must be at least 8 characters.");
       return;
     }
+    if (password !== confirmPassword) {
+      setError("Passwords do not match. Please re-enter your password.");
+      return;
+    }
 
     setError("");
     setLoading(true);
@@ -327,7 +353,14 @@ function StepVerify({ email, initialCode, onBack, onNext }: {
       toast.success("Password reset successfully! You can now log in.");
       onNext();
     } catch (err: any) {
-      setError(err?.response?.data?.message || "Invalid or expired verification code.");
+      const msg = err?.response?.data?.message;
+      if (err?.response?.status === 400 || msg?.toLowerCase().includes("invalid or expired")) {
+        setError("Invalid or expired verification code. Please request a new code.");
+      } else if (err?.response?.status === 429) {
+        setError("Too many attempts. Please try again after 15 minutes.");
+      } else {
+        setError(msg || "Could not reset password. Please check your verification code.");
+      }
     } finally {
       setLoading(false);
     }
@@ -350,29 +383,38 @@ function StepVerify({ email, initialCode, onBack, onNext }: {
           Verification Code
         </h2>
         <p className="text-xs text-white/40 mt-1">
-          Enter the 6-digit code sent to <span className="text-[#C9A227] font-semibold">{email}</span> and your new password.
+          {email ? (
+            <>Enter the 6-digit code sent to <span className="text-[#C9A227] font-semibold">{email}</span> and choose a new password.</>
+          ) : (
+            <>Enter your 6-digit verification code and choose a new password.</>
+          )}
         </p>
       </div>
 
-      <form className="space-y-5" onSubmit={handleSubmit}>
-        <div className="flex justify-between gap-2">
-          {Array.from({ length: 6 }, (_, i) => (
-            <input
-              key={i}
-              ref={(element) => { refs.current[i] = element; }}
-              type="text"
-              inputMode="numeric"
-              maxLength={1}
-              value={digits[i] || ""}
-              onChange={(e) => handleInput(i, e.target.value)}
-              onKeyDown={(e) => handleKeyDown(i, e)}
-              className="h-14 w-full rounded-xl border text-center text-xl font-bold text-white outline-none transition-all focus:border-[#C9A227]"
-              style={{
-                background: "rgba(255,255,255,0.06)",
-                borderColor: "rgba(255,255,255,0.12)",
-              }}
-            />
-          ))}
+      <form className="space-y-4" onSubmit={handleSubmit}>
+        <div>
+          <label className={labelCls}>6-Digit Verification Code</label>
+          <div className="flex justify-between gap-2">
+            {Array.from({ length: 6 }, (_, i) => (
+              <input
+                key={i}
+                ref={(element) => { refs.current[i] = element; }}
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                maxLength={1}
+                value={digits[i] || ""}
+                onChange={(e) => handleInput(i, e.target.value)}
+                onPaste={i === 0 ? handlePaste : undefined}
+                onKeyDown={(e) => handleKeyDown(i, e)}
+                className="h-14 w-full rounded-xl border text-center text-xl font-bold text-white outline-none transition-all focus:border-[#C9A227]"
+                style={{
+                  background: "rgba(255,255,255,0.06)",
+                  borderColor: "rgba(255,255,255,0.12)",
+                }}
+              />
+            ))}
+          </div>
         </div>
 
         <div>
@@ -382,7 +424,7 @@ function StepVerify({ email, initialCode, onBack, onNext }: {
             <input
               id="fp-new-password"
               type={showPw ? "text" : "password"}
-              placeholder="Enter new password"
+              placeholder="Enter new password (min. 8 characters)"
               autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -392,15 +434,53 @@ function StepVerify({ email, initialCode, onBack, onNext }: {
               type="button"
               onClick={() => setShowPw((v) => !v)}
               className="shrink-0 text-white/30 hover:text-white/70 transition-colors"
+              aria-label={showPw ? "Hide password" : "Show password"}
             >
-              <KeyRound className="size-4" />
+              {showPw ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
             </button>
           </InputWrap>
         </div>
 
-        {error && <p role="alert" className="text-xs font-medium text-red-400">{error}</p>}
+        <div>
+          <label htmlFor="fp-confirm-password" className={labelCls}>Confirm New Password</label>
+          <InputWrap>
+            <LockKeyhole className="size-4 shrink-0 text-white/30" />
+            <input
+              id="fp-confirm-password"
+              type={showConfirmPw ? "text" : "password"}
+              placeholder="Re-enter your new password"
+              autoComplete="new-password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              className={inputCls}
+            />
+            <button
+              type="button"
+              onClick={() => setShowConfirmPw((v) => !v)}
+              className="shrink-0 text-white/30 hover:text-white/70 transition-colors"
+              aria-label={showConfirmPw ? "Hide password" : "Show password"}
+            >
+              {showConfirmPw ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+            </button>
+          </InputWrap>
+        </div>
 
-        <div className="text-center">
+        {error && (
+          <div role="alert" className="rounded-xl px-3.5 py-2.5 text-xs font-medium text-red-400 bg-red-500/10 border border-red-500/20 space-y-1">
+            <p>{error}</p>
+            {error.includes("expired") && (
+              <button
+                type="button"
+                onClick={handleResend}
+                className="text-[11px] font-semibold text-[#C9A227] hover:underline"
+              >
+                Request a new verification code
+              </button>
+            )}
+          </div>
+        )}
+
+        <div className="text-center pt-1">
           <button
             type="button"
             onClick={handleResend}
@@ -493,9 +573,26 @@ function ProgressDots({ step }: { step: Step }) {
 /* ─── Page ───────────────────────────────────────────────────────── */
 export default function ForgotPasswordPage() {
   const navigate = useNavigate();
-  const [step, setStep] = useState<Step>("email");
-  const [email, setEmail] = useState("");
-  const [code, setCode] = useState<string | undefined>();
+  const [searchParams] = useSearchParams();
+  const queryCode = searchParams.get("code") || undefined;
+  const queryEmail = searchParams.get("email") || "";
+
+  const [step, setStep] = useState<Step>(() => {
+    if (queryCode && queryCode.length === 6) return "verify";
+    return "email";
+  });
+  const [email, setEmail] = useState(() => queryEmail);
+  const [code, setCode] = useState<string | undefined>(() => queryCode);
+
+  useEffect(() => {
+    if (queryCode && queryCode.length === 6) {
+      setCode(queryCode);
+      setStep("verify");
+    }
+    if (queryEmail) {
+      setEmail(queryEmail);
+    }
+  }, [queryCode, queryEmail]);
 
   return (
     <div className="min-h-screen grid lg:grid-cols-2" style={{ backgroundColor: CHARCOAL }}>
