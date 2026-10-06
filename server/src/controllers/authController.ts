@@ -95,8 +95,13 @@ export const forgotPassword: RequestHandler = async (req, res, next) => {
         });
       } catch (mailError) {
         await prisma.passwordResetToken.delete({ where: { id: token.id } });
-        // Avoid logging address, code, transport response, or credentials.
-        console.error("Password reset email delivery failed");
+        const err = mailError as any;
+        console.error("SMTP_DELIVERY_ERROR", {
+          code: err?.code,
+          responseCode: err?.responseCode,
+          command: err?.command,
+          response: err?.response
+        });
         res.status(503).json({ message: GENERIC_RESET_MESSAGE });
         return;
       }
