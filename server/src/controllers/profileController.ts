@@ -1,7 +1,9 @@
 import type { RequestHandler } from "express";
 import { z } from "zod";
+import bcrypt from "bcryptjs";
 import { ApiError } from "../middlewares/error.js";
 import { prisma } from "../database/prismaClient.js";
+import { updatePasswordAndRevokeSessions } from "../services/passwordChangeService.js";
 
 // ── Zod schemas ─────────────────────────────────────────────────────────────
 
@@ -375,6 +377,40 @@ export const getMyTeam: RequestHandler = async (req, res, next) => {
         department: m.department.name,
       })),
     });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, "Current password is required"),
+  newPassword: z.string().min(8, "New password must be at least 8 characters")
+});
+
+export const changePassword: RequestHandler = async (req, res, next) => {
+  try {
+    const user = requireAuth(req);
+    const { currentPassword, newPassword } = changePasswordSchema.parse(req.body);
+
+    const dbUser = await prisma.user.findFirst({
+      where: { employeeId: user.id }
+    });
+
+    if (!dbUser) {
+      next(new ApiError(404, "User account not found"));
+      return;
+    }
+
+    const isMatch = await bcrypt.compare(currentPassword, dbUser.passwordHash);
+    if (!isMatch) {
+      next(new ApiError(400, "Current password is incorrect."));
+      return;
+    }
+
+    const passwordHash = await bcrypt.hash(newPassword, 10);
+    await prisma.$transaction((tx) => updatePasswordAndRevokeSessions(tx, dbUser, passwordHash));
+
+    res.json({ message: "Password updated successfully." });
   } catch (err) {
     next(err);
   }
