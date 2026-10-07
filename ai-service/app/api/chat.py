@@ -11,6 +11,8 @@ from typing import AsyncGenerator, Optional
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import text
+from uuid import uuid4
 
 from app.db.database import get_db
 from app.dependencies import get_chat_service
@@ -18,6 +20,7 @@ from app.models.agent_models import AgentResponse
 from app.models.chat_models import ChatRequest
 from app.services.chat_service import ChatService
 from app.utils.logger import setup_logger
+from app.utils.security import AuthUser, get_current_user, tenant_scope
 
 logger = setup_logger(__name__)
 router = APIRouter()
@@ -44,6 +47,7 @@ router = APIRouter()
     ),
     responses={
         200: {"description": "Structured AgentResponse JSON with citations"},
+        401: {"description": "Unauthorized: Missing, invalid, or expired JWT token"},
         503: {"description": "Ollama service unavailable"},
         504: {"description": "AI model response timed out"},
         500: {"description": "Internal server error"},
@@ -51,19 +55,57 @@ router = APIRouter()
 )
 async def chat(
     request: ChatRequest,
+    current_user: AuthUser = Depends(get_current_user),
     db: Optional[AsyncSession] = Depends(get_db),
     chat_service: ChatService = Depends(get_chat_service),
 ) -> AgentResponse:
     """
-    Multi-Agent execution endpoint.
+    Multi-Agent execution endpoint. Requires valid JWT authentication.
     """
-    logger.info(f"POST /chat | message={len(request.message)} chars")
+    logger.info(f"POST /chat | user={current_user.user_id} role={current_user.role} | message={len(request.message)} chars")
 
     try:
-        return await chat_service.process_message(
+        if db is None:
+            raise HTTPException(status_code=503, detail="Conversation storage is unavailable")
+        identity = await db.execute(
+            text('SELECT id FROM "User" WHERE "employeeId" = :employee_id'),
+            {"employee_id": current_user.user_id},
+        )
+        user_id = identity.scalar_one_or_none()
+        if not user_id:
+            raise HTTPException(status_code=401, detail="Authenticated account was not found")
+
+        conversation_id = request.conversation_id
+        if conversation_id:
+            owned = await db.execute(
+                text('SELECT id FROM "Conversation" WHERE id = :id AND "userId" = :user_id'),
+                {"id": conversation_id, "user_id": user_id},
+            )
+            if not owned.scalar_one_or_none():
+                raise HTTPException(status_code=404, detail="Conversation not found")
+        else:
+            conversation_id = str(uuid4())
+            await db.execute(
+                text('INSERT INTO "Conversation" (id, title, "userId", "createdAt", "updatedAt") VALUES (:id, :title, :user_id, NOW(), NOW())'),
+                {"id": conversation_id, "title": request.message[:80], "user_id": user_id},
+            )
+
+        response = await chat_service.process_message(
             message=request.message,
             db=db,
+            tenant_ids=await tenant_scope(current_user, db),
         )
+        for role, content in (("user", request.message), ("ai", response.answer)):
+            await db.execute(
+                text('INSERT INTO "ChatMessage" (id, role, content, "conversationId", "createdAt") VALUES (:id, :role, :content, :conversation_id, NOW())'),
+                {"id": str(uuid4()), "role": role, "content": content, "conversation_id": conversation_id},
+            )
+        await db.execute(
+            text('UPDATE "Conversation" SET "updatedAt" = NOW() WHERE id = :id'),
+            {"id": conversation_id},
+        )
+        response.conversation_id = conversation_id
+        return response
 
     except ConnectionError as exc:
         logger.error(f"Ollama connection error: {exc}")
@@ -100,18 +142,21 @@ async def chat(
     ),
     responses={
         200: {"description": "SSE stream of tokens", "content": {"text/event-stream": {}}},
+        401: {"description": "Unauthorized: Missing, invalid, or expired JWT token"},
         503: {"description": "Ollama service unavailable"},
     },
 )
 async def chat_stream(
     request: ChatRequest,
+    current_user: AuthUser = Depends(get_current_user),
     db: Optional[AsyncSession] = Depends(get_db),
     chat_service: ChatService = Depends(get_chat_service),
 ) -> StreamingResponse:
     """
     SSE streaming endpoint — yields tokens as Ollama generates them.
+    Requires valid JWT authentication.
     """
-    logger.info(f"POST /chat/stream | message={len(request.message)} chars")
+    logger.info(f"POST /chat/stream | user={current_user.user_id} role={current_user.role} | message={len(request.message)} chars")
 
     async def event_generator() -> AsyncGenerator[str, None]:
         try:
@@ -121,7 +166,8 @@ async def chat_stream(
 
             # Step 2: Retrieve knowledge (RAG + DB context)
             retrieved_chunks, db_context = await agent.retrieve_knowledge(
-                message=request.message, db=db
+                message=request.message, db=db,
+                tenant_ids=await tenant_scope(current_user, db),
             )
 
             # Step 3: Assemble prompt
