@@ -18,7 +18,8 @@ export const registerSchema = z.object({
 export const forgotPasswordSchema = z.object({ email: z.string().email() });
 export const resetPasswordSchema = z.object({
   token: z.string().min(6, "Reset code must be at least 6 characters"),
-  password: z.string().min(8, "Password must be at least 8 characters")
+  password: z.string().min(8, "Password must be at least 8 characters"),
+  email: z.string().email("Valid email required")
 });
 
 export const register: RequestHandler = async (req, res, next) => {

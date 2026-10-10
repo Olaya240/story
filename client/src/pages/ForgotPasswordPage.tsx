@@ -349,7 +349,7 @@ function StepVerify({ email, initialCode, onBack, onNext }: {
     setError("");
     setLoading(true);
     try {
-      await api.post("/auth/reset-password", { token, password });
+      await api.post("/auth/reset-password", { token, password, email });
       toast.success("Password reset successfully! You can now log in.");
       onNext();
     } catch (err: any) {

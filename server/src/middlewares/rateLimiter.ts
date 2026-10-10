@@ -4,6 +4,12 @@ import { Redis } from "@upstash/redis";
 import { env } from "../config/env.js";
 import { ApiError } from "./error.js";
 
+// Normalise an email address to the canonical form used for rate-limit keying.
+// Must match the application's existing email-lookup semantics (lowercase + trim).
+// The result is HMAC-hashed before it is embedded in a Redis key; the raw value
+// is never stored.
+export const normaliseEmail = (raw: string): string => raw.trim().toLowerCase();
+
 const createLimiter = (maxRequests = 1000, windowMs = 15 * 60 * 1000, message = "Too many requests, please try again later.") => {
   const requestCounts = new Map<string, { count: number; resetTime: number }>();
 
@@ -35,9 +41,10 @@ export const authRateLimiter = createLimiter(
   "Too many authentication attempts from this IP, please try again after 15 minutes."
 );
 
-const PASSWORD_RESET_WINDOW_MS = 15 * 60 * 1000;
-const PASSWORD_RESET_REQUEST_LIMIT = 30;
-const PASSWORD_RESET_ATTEMPT_LIMIT = 10;
+export const PASSWORD_RESET_WINDOW_MS = 15 * 60 * 1000;
+export const PASSWORD_RESET_REQUEST_LIMIT = 30;
+export const PASSWORD_RESET_ATTEMPT_LIMIT = 10;
+export const PASSWORD_RESET_ACCOUNT_LIMIT = 5;
 const passwordResetMessage = "Too many password reset attempts from this IP, please try again after 15 minutes.";
 
 export const sharedRateLimitIncrementScript = `
@@ -118,4 +125,48 @@ export const passwordResetRateLimiter = createSharedRateLimiter(
   PASSWORD_RESET_ATTEMPT_LIMIT,
   PASSWORD_RESET_WINDOW_MS
 );
+
+// Account-level rate limiter for password-reset verification.
+// Keys on a normalised+HMAC-hashed email from req.body so the counter is shared
+// across all source IPs targeting the same account.  When the request body does
+// not contain an email the middleware is a transparent no-op — the IP limiter
+// above remains the only active control.  Using the same fail-closed path and
+// generic 429 message as createSharedRateLimiter ensures no account-existence
+// signal is introduced.
+export const createAccountRateLimiter = (
+  scope: string,
+  maxRequests: number,
+  windowMs: number,
+  store: SharedRateLimitStore = upstashStore
+) => async (req: Request, res: Response, next: NextFunction) => {
+  const rawEmail = typeof req.body?.email === "string" ? req.body.email : undefined;
+  // No email in body — this limiter is not applicable; proceed to handler.
+  if (!rawEmail) { next(); return; }
+
+  try {
+    const accountId = createHmac("sha256", env.JWT_SECRET)
+      .update(normaliseEmail(rawEmail))
+      .digest("hex");
+    const key = `story-connect:rate-limit:password-reset:${scope}:${accountId}`;
+    const count = await store.increment(key, windowMs);
+
+    if (count > maxRequests) {
+      res.status(429).json({ message: passwordResetMessage });
+      return;
+    }
+
+    next();
+  } catch (err) {
+    console.error("RATE_LIMITER_ERROR", err);
+    // Never expose provider errors or fall back to per-process state.
+    next(new ApiError(503, "Password reset is temporarily unavailable."));
+  }
+};
+
+export const passwordResetAccountRateLimiter = createAccountRateLimiter(
+  "verification-by-account",
+  PASSWORD_RESET_ACCOUNT_LIMIT,
+  PASSWORD_RESET_WINDOW_MS
+);
+
 
