@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { authorize } from "../middlewares/auth.js";
 import { validate } from "../middlewares/validate.js";
+import { aiQueryRateLimiter } from "../middlewares/rateLimiter.js";
 import {
   createEmployee,
   createNews,
@@ -281,7 +282,7 @@ moduleRoutes.get("/career/mentorship-analytics", getMentorshipAnalytics);
 moduleRoutes.get("/analytics", authorize(...managerRoles), getAnalytics);
 moduleRoutes.get("/analytics/overview", authorize(...managerRoles), getAnalyticsOverview);
 
-moduleRoutes.post("/ai/query", executeAiQuery);
+moduleRoutes.post("/ai/query", aiQueryRateLimiter, executeAiQuery);
 
 // ── AI & System Module Routes ──
 moduleRoutes.get("/ai/conversations", listConversations);

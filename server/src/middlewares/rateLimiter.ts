@@ -169,4 +169,64 @@ export const passwordResetAccountRateLimiter = createAccountRateLimiter(
   PASSWORD_RESET_WINDOW_MS
 );
 
+// ── Per-authenticated-user rate limiter ───────────────────────────────────────
+//
+// Keys limits on req.user.id (the DB-verified employee ID set by the JWT
+// authenticate middleware).  The raw ID is HMAC-hashed before storage so Redis
+// keys never contain plain identifiers.
+//
+// Failure policy: fail-closed.  When the backing store is unavailable the
+// limiter returns HTTP 503 ("AI assistant is temporarily unavailable") rather
+// than silently allowing unlimited requests.  This prevents the store failure
+// from becoming a cost-bypass vector while remaining consistent with the
+// password-reset limiter's existing precedent in this codebase.
+//
+// The store parameter is injectable for tests; production uses upstashStore.
+export const createUserRateLimiter = (
+  scope: string,
+  maxRequests: number,
+  windowMs: number,
+  store: SharedRateLimitStore = upstashStore
+) =>
+  async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    const user = req.user;
+    if (!user) {
+      // authenticate middleware runs before moduleRoutes in production (app.ts
+      // line 89).  If req.user is absent here the authenticate guard already
+      // rejected the request; this branch is a belt-and-suspenders safety net.
+      next(new ApiError(401, "Authentication required"));
+      return;
+    }
+
+    try {
+      // HMAC-hash the user ID so Redis keys do not contain raw identifiers.
+      const hashedId = createHmac("sha256", env.JWT_SECRET)
+        .update(user.id)
+        .digest("hex");
+      const key = `story-connect:rate-limit:${scope}:${hashedId}`;
+      const count = await store.increment(key, windowMs);
+
+      if (count > maxRequests) {
+        const retryAfterSeconds = Math.ceil(windowMs / 1000);
+        res.setHeader("Retry-After", String(retryAfterSeconds));
+        res.status(429).json({
+          message: "AI query rate limit exceeded. Please wait before sending another request.",
+        });
+        return;
+      }
+
+      next();
+    } catch (err) {
+      console.error("USER_RATE_LIMITER_ERROR", err instanceof Error ? err.message : err);
+      // Fail-closed: return 503 so a Redis outage cannot be used to bypass cost limits.
+      next(new ApiError(503, "AI assistant is temporarily unavailable. Please try again shortly."));
+    }
+  };
+
+export const aiQueryRateLimiter = createUserRateLimiter(
+  "ai-query",
+  20,           // 20 requests …
+  15 * 60 * 1000 // … per 15-minute window, per authenticated user
+);
+
 
