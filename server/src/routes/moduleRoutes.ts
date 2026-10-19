@@ -1,28 +1,20 @@
 import { Router } from "express";
-import { z } from "zod";
 import { authorize } from "../middlewares/auth.js";
 import { validate } from "../middlewares/validate.js";
 import {
   createEmployee,
   createNews,
-  createSurvey,
   deleteEmployee,
   getAiSettings,
   getAnalytics,
   getDashboard,
   getEmployee,
   globalSearch,
-  handleAiQuery,
-  handleFileUpload,
   idParams,
   likeNews,
   listAuditLogs,
   listEmployees,
   listNews,
-  listNotifications,
-  listSurveys,
-  markAllNotificationsRead,
-  markNotificationRead,
   updateAiSettings,
   updateEmployee
 } from "../controllers/moduleController.js";
@@ -130,7 +122,6 @@ import {
 
 export const moduleRoutes = Router();
 
-const entityBody = z.record(z.unknown()).refine((value) => Object.keys(value).length > 0, "Request body cannot be empty");
 const managerRoles = ["ADMINISTRATOR", "HR_MANAGER", "DEPARTMENT_MANAGER"] as const;
 const adminRoles = ["ADMINISTRATOR", "HR_MANAGER"] as const;
 
@@ -153,7 +144,7 @@ moduleRoutes.delete("/announcements/:id", authorize(...managerRoles), validate({
 
 moduleRoutes.get("/communication/analytics", getCommunicationAnalytics);
 
-moduleRoutes.get("/dashboard", getDashboard);
+moduleRoutes.get("/dashboard", authorize(...adminRoles), getDashboard);
 moduleRoutes.get("/dashboard/admin", authorize("ADMINISTRATOR"), getAdminDashboard);
 moduleRoutes.get("/dashboard/hr", authorize(...adminRoles), getHrDashboard);
 moduleRoutes.get("/manager/dashboard", authorize(...managerRoles), getManagerDashboard);
@@ -183,17 +174,18 @@ moduleRoutes.get("/recognition/my-stats", getMyRecognitionStats);
 moduleRoutes.get("/recognition/points", getMyRecognitionStats);
 moduleRoutes.get("/recognition/badges", getMyRecognitionBadges);
 moduleRoutes.get("/recognition/transactions", getRecognitionTransactions);
-moduleRoutes.get("/recognition/analytics", getRecognitionAnalytics);
+moduleRoutes.get("/recognition/analytics", authorize(...adminRoles), getRecognitionAnalytics);
 
 moduleRoutes.get("/courses", listLmsCourses);
-moduleRoutes.post("/courses", createLmsCourse);
+moduleRoutes.get("/learning/courses", listLmsCourses);
+moduleRoutes.post("/courses", authorize(...adminRoles), createLmsCourse);
 moduleRoutes.get("/courses/:id", validate({ params: idParams }), getLmsCourse);
-moduleRoutes.patch("/courses/:id", validate({ params: idParams }), updateLmsCourse);
-moduleRoutes.delete("/courses/:id", validate({ params: idParams }), deleteLmsCourse);
+moduleRoutes.patch("/courses/:id", authorize(...adminRoles), validate({ params: idParams }), updateLmsCourse);
+moduleRoutes.delete("/courses/:id", authorize(...adminRoles), validate({ params: idParams }), deleteLmsCourse);
 moduleRoutes.get("/courses/:id/lessons", validate({ params: idParams }), listLessons);
-moduleRoutes.post("/courses/:id/lessons", validate({ params: idParams }), createLesson);
-moduleRoutes.patch("/courses/:id/lessons/:lessonId", updateLesson);
-moduleRoutes.delete("/courses/:id/lessons/:lessonId", deleteLesson);
+moduleRoutes.post("/courses/:id/lessons", authorize(...adminRoles), validate({ params: idParams }), createLesson);
+moduleRoutes.patch("/courses/:id/lessons/:lessonId", authorize(...adminRoles), updateLesson);
+moduleRoutes.delete("/courses/:id/lessons/:lessonId", authorize(...adminRoles), deleteLesson);
 moduleRoutes.post("/courses/:id/enroll", validate({ params: idParams }), enrollInCourse);
 moduleRoutes.post("/courses/:id/quiz/submit", validate({ params: idParams }), submitQuiz);
 moduleRoutes.patch("/enrollments/:id/progress", validate({ params: idParams }), updateEnrollmentProgress);
@@ -205,13 +197,13 @@ moduleRoutes.get("/certificates/:id/download", validate({ params: idParams }), d
 moduleRoutes.get("/training/analytics", trainingAnalytics);
 
 moduleRoutes.get("/surveys", listSurveyRecords);
-moduleRoutes.post("/surveys", createSurveyRecord);
+moduleRoutes.post("/surveys", authorize(...managerRoles), createSurveyRecord);
 moduleRoutes.get("/surveys/:id", validate({ params: idParams }), getSurveyDetails);
-moduleRoutes.patch("/surveys/:id", validate({ params: idParams }), updateSurveyRecord);
-moduleRoutes.delete("/surveys/:id", validate({ params: idParams }), deleteSurveyRecord);
+moduleRoutes.patch("/surveys/:id", authorize(...managerRoles), validate({ params: idParams }), updateSurveyRecord);
+moduleRoutes.delete("/surveys/:id", authorize(...managerRoles), validate({ params: idParams }), deleteSurveyRecord);
 moduleRoutes.post("/surveys/:id/responses", validate({ params: idParams }), submitSurveyResponse);
-moduleRoutes.get("/surveys/:id/analytics", validate({ params: idParams }), surveyAnalytics);
-moduleRoutes.get("/surveys/:id/export/:format", exportSurvey);
+moduleRoutes.get("/surveys/:id/analytics", authorize(...managerRoles), validate({ params: idParams }), surveyAnalytics);
+moduleRoutes.get("/surveys/:id/export/:format", authorize(...managerRoles), exportSurvey);
 
 moduleRoutes.get("/goals", listGoals);
 moduleRoutes.post("/goals", createGoal);
@@ -228,7 +220,7 @@ moduleRoutes.get("/performance/reviews", listReviews);
 moduleRoutes.post("/performance/reviews", authorize(...managerRoles), createReview);
 moduleRoutes.get("/performance/reviews/:id", getReview);
 moduleRoutes.post("/performance/reviews/:id/self", submitSelfAssessment);
-moduleRoutes.post("/performance/reviews/:id/manager", submitManagerAssessment);
+moduleRoutes.post("/performance/reviews/:id/manager", authorize(...managerRoles), submitManagerAssessment);
 
 moduleRoutes.get("/performance/career-paths", listCareerPaths);
 moduleRoutes.post("/performance/career-paths", authorize(...adminRoles), createCareerPath);
@@ -248,13 +240,13 @@ moduleRoutes.get("/performance/analytics", authorize(...managerRoles), getPerfor
 moduleRoutes.get("/career/jobs", listInternalJobs);
 moduleRoutes.get("/career/jobs/:id", validate({ params: idParams }), getInternalJob);
 moduleRoutes.post("/career/jobs", authorize(...managerRoles), createInternalJob);
-moduleRoutes.patch("/career/jobs/:id", validate({ params: idParams }), updateInternalJob);
+moduleRoutes.patch("/career/jobs/:id", authorize(...managerRoles), validate({ params: idParams }), updateInternalJob);
 moduleRoutes.delete("/career/jobs/:id", authorize(...adminRoles), validate({ params: idParams }), deleteInternalJob);
 
 moduleRoutes.get("/career/applications", listInternalApplications);
 moduleRoutes.get("/career/applications/:id", validate({ params: idParams }), getInternalApplication);
 moduleRoutes.post("/career/applications", createInternalApplication);
-moduleRoutes.patch("/career/applications/:id", validate({ params: idParams }), updateInternalApplication);
+moduleRoutes.patch("/career/applications/:id", authorize(...managerRoles), validate({ params: idParams }), updateInternalApplication);
 moduleRoutes.delete("/career/applications/:id/withdraw", validate({ params: idParams }), withdrawInternalApplication);
 moduleRoutes.delete("/career/applications/:id", validate({ params: idParams }), withdrawInternalApplication);
 
@@ -305,7 +297,6 @@ moduleRoutes.delete("/knowledge/:id", authorize(...adminRoles), deleteKnowledgeD
 
 moduleRoutes.get("/admin/ai/analytics/overview", authorize("ADMINISTRATOR"), getAiAnalyticsOverview);
 
-moduleRoutes.post("/upload", handleFileUpload);
 moduleRoutes.get("/search", globalSearch);
 
 moduleRoutes.get("/audit-logs", authorize("ADMINISTRATOR"), listAuditLogs);
@@ -313,4 +304,4 @@ moduleRoutes.get("/admin/audit-logs", authorize("ADMINISTRATOR"), listAuditLogs)
 moduleRoutes.get("/admin/ai-settings", authorize("ADMINISTRATOR"), getAiSettings);
 moduleRoutes.patch("/admin/ai-settings", authorize("ADMINISTRATOR"), updateAiSettings);
 
-moduleRoutes.get("/dashboard/kpis", getDashboard);
+moduleRoutes.get("/dashboard/kpis", authorize(...adminRoles), getDashboard);
