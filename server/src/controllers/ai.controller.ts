@@ -161,7 +161,7 @@ export const addMessage = async (req: Request, res: Response) => {
         intent: intent ?? null,
         confidence: confidence ?? null,
         responseTimeMs: responseTimeMs ?? null,
-        sources: sources ? (sources as any) : undefined
+        sources: sources !== undefined && sources !== null ? (typeof sources === "string" ? sources : JSON.stringify(sources)) : undefined
       }
     });
 

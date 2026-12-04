@@ -8,7 +8,13 @@ export const aiClient = axios.create({
   timeout: 300000, // 5 minutes for local CPU inference
 });
 
-
+aiClient.interceptors.request.use((config) => {
+  const token = window.localStorage.getItem("story-token");
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
 
 export const aiService = {
   async chat(message: string, action: string = "chat", conversationId?: string): Promise<AgentResponse> {
@@ -40,9 +46,15 @@ export const aiService = {
   ): Promise<void> {
     const AI_BASE_URL = (import.meta as any).env?.VITE_AI_API_URL ?? "/ai-api";
     try {
+      const token = window.localStorage.getItem("story-token");
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) {
+        headers["Authorization"] = `Bearer ${token}`;
+      }
+
       const res = await fetch(`${AI_BASE_URL}/chat/stream`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({ message }),
         signal: AbortSignal.timeout(300_000), // 5 min timeout
       });
@@ -111,6 +123,32 @@ export const aiService = {
     } catch {
       return { service: "Story Connect AI", status: "offline" };
     }
+  },
+
+  async indexKnowledgeDocument(payload: {
+    title: string;
+    content: string;
+    source_type: string;
+    metadata?: Record<string, any>;
+    tenant_id?: string;
+  }): Promise<{ title: string; source_type: string; chunks_indexed: number; collection: string; message: string }> {
+    const res = await aiClient.post("/knowledge/upload", payload);
+    return res.data;
+  },
+
+  async uploadKnowledgeFile(
+    file: File,
+    source_type: string = "hr_policy",
+    tenant_id: string = "default",
+  ): Promise<{ title: string; source_type: string; chunks_indexed: number; collection: string; message: string }> {
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("source_type", source_type);
+    formData.append("tenant_id", tenant_id);
+    const res = await aiClient.post("/knowledge/upload-file", formData, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+    return res.data;
   },
 
   // Database-backed Conversation APIs (Node.js)

@@ -8,8 +8,8 @@ Handles:
   - Unified Knowledge Search across ChromaDB vector store
 """
 
+import hashlib
 import io
-import uuid
 from typing import Any, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -106,7 +106,8 @@ class KnowledgeService:
                 message="Document contained no text to index.",
             )
 
-        ids = [f"doc_{uuid.uuid4().hex[:12]}_{i}" for i in range(len(chunks))]
+        doc_key = hashlib.sha256(f"{tenant_id}:{source_type}:{title}".encode("utf-8")).hexdigest()[:12]
+        ids = [f"doc_{doc_key}_{i}" for i in range(len(chunks))]
         meta_base = metadata or {}
         meta_base.update({
             "title": title,
@@ -264,6 +265,7 @@ class KnowledgeService:
         n_results: int = 5,
         min_score: float = 0.3,
         tenant_id: str = "default",
+        tenant_ids: Optional[list[str]] = None,
     ) -> KnowledgeSearchResponse:
         """
         Execute similarity search against ChromaDB knowledge collections.
@@ -274,6 +276,7 @@ class KnowledgeService:
             top_k=n_results,
             min_score=min_score,
             tenant_id=tenant_id,
+            tenant_ids=tenant_ids,
         )
 
         response_results = [

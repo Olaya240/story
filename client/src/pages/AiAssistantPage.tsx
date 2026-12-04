@@ -54,6 +54,32 @@ type Conversation = {
   updatedAt: string;
 };
 
+type MessageSources = NonNullable<ChatMessage["meta"]>["sources"];
+
+/** Parse persisted ChatMessage.sources safely whether stored as a JSON string or array. */
+function parsePersistedSources(raw: unknown): MessageSources {
+  const normalize = (items: unknown[]): MessageSources =>
+    items
+      .filter((item) => item !== null && item !== undefined)
+      .map((item) => (typeof item === "string" ? { title: item, source_type: "system", score: 1 } : item))
+      .filter((item): item is NonNullable<MessageSources>[number] => typeof item === "object" && item !== null);
+
+  if (Array.isArray(raw)) {
+    return normalize(raw);
+  }
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (!trimmed) return [];
+    try {
+      const parsed = JSON.parse(trimmed);
+      return Array.isArray(parsed) ? normalize(parsed) : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
 /* Role-aware starter suggestions shown on the empty state */
 const STARTERS: Record<string, { icon: LucideIcon; text: string }[]> = {
   ADMINISTRATOR: [
@@ -103,7 +129,7 @@ export default function AiAssistantPage() {
 
   useEffect(() => {
     loadConversations();
-    aiService.checkHealth().then((h) => setAiOnline(h.status === "online"));
+    aiService.checkHealth().then((h) => setAiOnline(h.status === "running" || h.status === "online"));
   }, []);
 
   useEffect(() => {
@@ -139,7 +165,7 @@ export default function AiAssistantPage() {
         text: m.content,
         time: new Date(m.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
         meta: m.agent
-          ? { agent: m.agent, confidence: m.confidence, sources: m.sources ?? [] }
+          ? { agent: m.agent, confidence: m.confidence, sources: parsePersistedSources(m.sources) }
           : undefined,
       }));
       setMessages(formatted);
@@ -512,7 +538,7 @@ export default function AiAssistantPage() {
                     )}
                   </div>
 
-                  {msg.meta?.sources && msg.meta.sources.length > 0 && (
+                  {Array.isArray(msg.meta?.sources) && msg.meta.sources.length > 0 && (
                     <div className="px-1 pt-1">
                       <button
                         onClick={() =>

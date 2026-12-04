@@ -24,4 +24,4 @@ class TrainingRecommendationAgent(BaseAgent):
 
     @property
     def target_collections(self) -> list[str]:
-        return ["training_docs", "general_docs"]
+        return ["training_docs", "hr_policies", "general_docs"]

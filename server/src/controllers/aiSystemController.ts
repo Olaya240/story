@@ -8,6 +8,12 @@ function getUser(req: Express.Request) {
   return req.user;
 }
 
+async function getAccountId(employeeId: string): Promise<string> {
+  const account = await prisma.user.findUnique({ where: { employeeId }, select: { id: true } });
+  if (!account) throw new ApiError(401, "Authenticated account not found");
+  return account.id;
+}
+
 const managerRoles = ["ADMINISTRATOR", "HR_MANAGER", "DEPARTMENT_MANAGER"];
 const adminRoles = ["ADMINISTRATOR", "HR_MANAGER"];
 
@@ -525,6 +531,7 @@ export const createKnowledgeDocument: RequestHandler = async (req, res, next) =>
   try {
     const user = getUser(req);
     if (!adminRoles.includes(user.role)) throw new ApiError(403, "Admins and HR Managers only");
+    const accountId = await getAccountId(user.id);
 
     const body = knowledgeDocInput.parse(req.body);
 
@@ -537,12 +544,12 @@ export const createKnowledgeDocument: RequestHandler = async (req, res, next) =>
         tags: JSON.stringify(body.tags),
         fileUrl: body.fileUrl,
         isPublished: body.isPublished,
-        authorId: user.id,
+        authorId: accountId,
       }
     });
 
     await prisma.auditLog.create({
-      data: { action: "CREATE", resource: "KNOWLEDGE_DOCUMENT", userId: user.id, details: doc.id }
+      data: { action: "CREATE", resource: "KNOWLEDGE_DOCUMENT", userId: accountId, details: doc.id }
     });
 
     res.status(201).json({ data: doc });
@@ -555,6 +562,7 @@ export const deleteKnowledgeDocument: RequestHandler = async (req, res, next) =>
   try {
     const user = getUser(req);
     if (!adminRoles.includes(user.role)) throw new ApiError(403, "Admins and HR Managers only");
+    const accountId = await getAccountId(user.id);
     const id = req.params.id as string;
 
     const existing = await prisma.knowledgeDocument.findUnique({ where: { id } });
@@ -563,7 +571,7 @@ export const deleteKnowledgeDocument: RequestHandler = async (req, res, next) =>
     await prisma.knowledgeDocument.delete({ where: { id } });
 
     await prisma.auditLog.create({
-      data: { action: "DELETE", resource: "KNOWLEDGE_DOCUMENT", userId: user.id, details: id }
+      data: { action: "DELETE", resource: "KNOWLEDGE_DOCUMENT", userId: accountId, details: id }
     });
 
     res.status(204).send();

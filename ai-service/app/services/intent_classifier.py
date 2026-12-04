@@ -40,8 +40,11 @@ INTENT_KEYWORD_MAP: dict[str, list[tuple[str, int]]] = {
         ("hr policy", HIGH), ("human resources policy", HIGH), ("company policy", HIGH),
         ("code of conduct", HIGH), ("compliance", HIGH), ("regulation", HIGH),
         ("employee handbook", HIGH), ("disciplinary", HIGH), ("termination policy", HIGH),
+        ("annual leave", HIGH), ("sick leave", HIGH), ("paid leave", HIGH),
+        ("working hours", HIGH), ("shift schedule", HIGH), ("meal break", HIGH),
         ("hr", MEDIUM), ("policy", MEDIUM), ("procedure", MEDIUM), ("rule", MEDIUM),
         ("benefits", MEDIUM), ("contract", MEDIUM), ("leave policy", MEDIUM),
+        ("leave", MEDIUM), ("time off", MEDIUM), ("overtime", MEDIUM),
         ("work hours", LOW), ("office rules", LOW), ("company rules", LOW),
     ],
 

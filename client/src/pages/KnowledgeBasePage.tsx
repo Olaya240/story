@@ -16,6 +16,7 @@ import {
   Lock,
 } from "lucide-react";
 import { fetcher, api } from "@/services/api";
+import { aiService } from "@/services/aiService";
 import { useAuth } from "@/contexts/AuthContext";
 import { PageShell } from "@/components/ui/PageShell";
 import { Card } from "@/components/ui/Card";
@@ -74,17 +75,52 @@ export default function KnowledgeBasePage() {
   const docs = data?.data ?? [];
   const refresh = () => qc.invalidateQueries({ queryKey: ["knowledge-docs"] });
 
+  const SOURCE_TYPE_MAP: Record<KnowledgeDoc["category"], string> = {
+    HR_POLICY: "hr_policy",
+    BENEFITS: "hr_policy",
+    TRAINING_GUIDE: "training",
+    CAREER_STANDARD: "career_path",
+    OPERATIONAL_SOP: "company_rules",
+    GENERAL: "general",
+  };
+
   const createDoc = useMutation({
-    mutationFn: (body: typeof form) =>
-      api.post("/knowledge", {
+    mutationFn: async (body: typeof form) => {
+      const pgRes = await api.post("/knowledge", {
         ...body,
         tags: body.tags.split(",").map((t) => t.trim()).filter(Boolean),
-      }),
-    onSuccess: () => {
+      });
+      let indexed: { chunks_indexed: number; collection: string } | null = null;
+      let indexError: string | null = null;
+      try {
+        indexed = await aiService.indexKnowledgeDocument({
+          title: body.title.trim(),
+          content: body.content,
+          source_type: SOURCE_TYPE_MAP[body.category] ?? "general",
+          tenant_id: "default",
+          metadata: {
+            category: body.category,
+            ...(pgRes.data?.data?.id ? { pg_doc_id: pgRes.data.data.id } : {}),
+          },
+        });
+      } catch (err: any) {
+        indexError = err?.response?.data?.detail || err?.message || "AI vector indexing failed";
+      }
+      return { indexed, indexError };
+    },
+    onSuccess: ({ indexed, indexError }) => {
       refresh();
       setCreating(false);
       setForm({ title: "", category: "HR_POLICY", content: "", summary: "", tags: "" });
-      toast.success("Document published to Knowledge Base");
+      if (indexError) {
+        toast.error(`Saved to Knowledge Base, but AI indexing failed: ${indexError}`);
+      } else {
+        toast.success(
+          indexed
+            ? `Document published & indexed (${indexed.chunks_indexed} chunk(s) in ${indexed.collection})`
+            : "Document published to Knowledge Base"
+        );
+      }
     },
     onError: () => toast.error("Could not publish document"),
   });
