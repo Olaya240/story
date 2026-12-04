@@ -19,7 +19,20 @@ from app.utils.logger import setup_logger
 logger = setup_logger(__name__)
 settings = get_settings()
 
-CHROMA_PERSIST_DIR = os.path.join(os.getcwd(), "data", "chroma_db")
+# Use __file__-anchored path so ChromaDB resolves correctly regardless of
+# the working directory at server startup (os.getcwd() is NOT reliable).
+# Path depth: ai-service/app/services/rag/vector_store.py  (4 dirs from root)
+# dirname x4: rag -> services -> app -> ai-service (ROOT)
+_THIS_FILE = os.path.abspath(__file__)                  # .../ai-service/app/services/rag/vector_store.py
+_AI_SERVICE_ROOT = os.path.dirname(                     # .../ai-service
+    os.path.dirname(                                    # .../ai-service/app
+        os.path.dirname(                                # .../ai-service/app/services
+            os.path.dirname(_THIS_FILE)                 # .../ai-service/app/services/rag
+        )
+    )
+)
+CHROMA_PERSIST_DIR = os.path.join(_AI_SERVICE_ROOT, "data", "chroma_db")
+
 
 class VectorStore:
     """
@@ -83,25 +96,34 @@ class VectorStore:
         query: str,
         n_results: int = 5,
         tenant_id: Optional[str] = None,
+        tenant_ids: Optional[list[str]] = None,
     ) -> list[dict[str, Any]]:
         """
         Perform vector similarity search for a query string.
         Returns list of results with document text, metadata, and similarity score.
         """
+        if tenant_ids is not None and len(tenant_ids) == 0:
+            return []
+
         query_embedding = self.embedding_service.embed_text(query)
         if not query_embedding:
             return []
 
         collection = self.get_or_create_collection(collection_name)
         
-        where_clause = {}
-        if tenant_id and tenant_id != "default":
-            where_clause["tenant_id"] = tenant_id
+        where_clause = None
+        if tenant_ids is not None:
+            # Chroma's metadata filter supports an explicit membership query;
+            # keep the tenant restriction in a single predicate so every
+            # collection query applies the same server-derived allowlist.
+            where_clause = {"tenant_id": {"$in": tenant_ids}}
+        elif tenant_id and tenant_id != "default":
+            where_clause = {"tenant_id": tenant_id}
 
         results = collection.query(
             query_embeddings=[query_embedding],
             n_results=n_results,
-            where=where_clause if where_clause else None,
+            where=where_clause,
             include=["documents", "metadatas", "distances"]
         )
 
@@ -112,6 +134,11 @@ class VectorStore:
             distances = results["distances"][0] if results.get("distances") else [1.0] * len(docs)
 
             for doc, meta, dist in zip(docs, metas, distances):
+                # Defense-in-depth: for non-privileged callers (tenant_ids is not None),
+                # never return chunks marked HR_ADMIN or unpublished even if legacy tenant_id='default'.
+                if tenant_ids is not None:
+                    if str(meta.get("audience", "")).upper() == "HR_ADMIN" or meta.get("is_published") is False:
+                        continue
                 # Cosine distance to similarity conversion: similarity = 1 - distance
                 similarity = max(0.0, 1.0 - float(dist))
                 formatted_results.append({
@@ -122,6 +149,18 @@ class VectorStore:
                 })
 
         return formatted_results
+
+    def delete_by_metadata(self, collection_name: str, where: dict[str, Any]) -> bool:
+        """
+        Delete chunks matching a ChromaDB metadata filter from the given collection.
+        Returns True if deletion succeeded without error.
+        """
+        if not where:
+            return False
+        collection = self.get_or_create_collection(collection_name)
+        collection.delete(where=where)
+        logger.info(f"Deleted chunks matching {where} from collection '{collection_name}'")
+        return True
 
     def list_collections(self) -> list[str]:
         """List all available ChromaDB collections."""

@@ -57,6 +57,7 @@ export default function KnowledgeBasePage() {
   const [form, setForm] = useState({
     title: "",
     category: "HR_POLICY" as KnowledgeDoc["category"],
+    audience: "ALL" as "ALL" | "HR_ADMIN",
     content: "",
     summary: "",
     tags: "",
@@ -86,8 +87,14 @@ export default function KnowledgeBasePage() {
 
   const createDoc = useMutation({
     mutationFn: async (body: typeof form) => {
+      const isPublished = body.audience === "ALL";
+      const targetTenantId = body.audience === "HR_ADMIN" ? "restricted:hr_admin" : "default";
       const pgRes = await api.post("/knowledge", {
-        ...body,
+        title: body.title,
+        category: body.category,
+        content: body.content,
+        summary: body.summary,
+        isPublished,
         tags: body.tags.split(",").map((t) => t.trim()).filter(Boolean),
       });
       let indexed: { chunks_indexed: number; collection: string } | null = null;
@@ -97,9 +104,11 @@ export default function KnowledgeBasePage() {
           title: body.title.trim(),
           content: body.content,
           source_type: SOURCE_TYPE_MAP[body.category] ?? "general",
-          tenant_id: "default",
+          tenant_id: targetTenantId,
           metadata: {
             category: body.category,
+            audience: body.audience,
+            is_published: isPublished,
             ...(pgRes.data?.data?.id ? { pg_doc_id: pgRes.data.data.id } : {}),
           },
         });
@@ -111,7 +120,7 @@ export default function KnowledgeBasePage() {
     onSuccess: ({ indexed, indexError }) => {
       refresh();
       setCreating(false);
-      setForm({ title: "", category: "HR_POLICY", content: "", summary: "", tags: "" });
+      setForm({ title: "", category: "HR_POLICY", audience: "ALL", content: "", summary: "", tags: "" });
       if (indexError) {
         toast.error(`Saved to Knowledge Base, but AI indexing failed: ${indexError}`);
       } else {
@@ -126,11 +135,27 @@ export default function KnowledgeBasePage() {
   });
 
   const removeDoc = useMutation({
-    mutationFn: (id: string) => api.delete(`/knowledge/${id}`),
-    onSuccess: () => {
+    mutationFn: async (doc: KnowledgeDoc) => {
+      await api.delete(`/knowledge/${doc.id}`);
+      let vectorError: string | null = null;
+      try {
+        await aiService.deleteKnowledgeDocument(doc.id, {
+          title: doc.title,
+          source_type: SOURCE_TYPE_MAP[doc.category] ?? "general",
+        });
+      } catch (err: any) {
+        vectorError = err?.response?.data?.detail || err?.message || "AI vector cleanup failed";
+      }
+      return { vectorError };
+    },
+    onSuccess: ({ vectorError }) => {
       refresh();
       if (selectedDoc) setSelectedDoc(null);
-      toast.success("Document removed");
+      if (vectorError) {
+        toast.error(`Removed from Knowledge Base, but vector cleanup failed: ${vectorError}`);
+      } else {
+        toast.success("Document removed from Knowledge Base and AI index");
+      }
     },
     onError: () => toast.error("Could not delete document"),
   });
@@ -213,6 +238,18 @@ export default function KnowledgeBasePage() {
               </label>
 
               <label className="grid gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-300">
+                Audience
+                <select
+                  value={form.audience}
+                  onChange={(e) => setForm((f) => ({ ...f, audience: e.target.value as "ALL" | "HR_ADMIN" }))}
+                  className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.04] px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[#C9A227]/40"
+                >
+                  <option value="ALL">All Employees (Company-Wide)</option>
+                  <option value="HR_ADMIN">HR &amp; Administrators Only</option>
+                </select>
+              </label>
+
+              <label className="grid gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 sm:col-span-2">
                 Tags (comma separated)
                 <input
                   placeholder="e.g., VIP, Concierge, Etiquette"
@@ -359,7 +396,7 @@ export default function KnowledgeBasePage() {
                   <Button
                     variant="secondary"
                     onClick={() => {
-                      if (window.confirm(`Delete document "${selectedDoc.title}"?`)) removeDoc.mutate(selectedDoc.id);
+                      if (window.confirm(`Delete document "${selectedDoc.title}"?`)) removeDoc.mutate(selectedDoc);
                     }}
                   >
                     <Trash2 className="size-3.5 text-rose-500" /> Delete

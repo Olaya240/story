@@ -108,13 +108,27 @@ class KnowledgeService:
 
         doc_key = hashlib.sha256(f"{tenant_id}:{source_type}:{title}".encode("utf-8")).hexdigest()[:12]
         ids = [f"doc_{doc_key}_{i}" for i in range(len(chunks))]
-        meta_base = metadata or {}
+        meta_base = dict(metadata) if metadata else {}
         meta_base.update({
             "title": title,
             "source_type": source_type,
             "tenant_id": tenant_id,
+            "doc_key": doc_key,
         })
         metadatas = [dict(meta_base) for _ in chunks]
+
+        # Remove any stale/orphaned chunks from prior versions of this document
+        pg_doc_id = meta_base.get("pg_doc_id")
+        if pg_doc_id:
+            for coll in set(self.SOURCE_COLLECTION_MAP.values()):
+                try:
+                    self.vector_store.delete_by_metadata(coll, {"pg_doc_id": str(pg_doc_id)})
+                except Exception as exc:
+                    logger.warning(f"Cleanup by pg_doc_id failed in '{coll}': {exc}")
+        try:
+            self.vector_store.delete_by_metadata(collection_name, {"doc_key": doc_key})
+        except Exception as exc:
+            logger.warning(f"Cleanup by doc_key failed in '{collection_name}': {exc}")
 
         indexed_count = self.vector_store.add_documents(
             collection_name=collection_name,
@@ -303,3 +317,35 @@ class KnowledgeService:
             total=len(response_results),
             collections_searched=list(set(collections_searched)),
         )
+
+    def delete_document(
+        self,
+        doc_id: str,
+        title: Optional[str] = None,
+        source_type: Optional[str] = None,
+        tenant_id: Optional[str] = None,
+    ) -> list[str]:
+        """
+        Delete all vector chunks belonging to a KnowledgeDocument (by pg_doc_id,
+        and optionally by deterministic doc_key for legacy chunks).
+        """
+        deleted_from: list[str] = []
+        collections = sorted(set(self.SOURCE_COLLECTION_MAP.values()))
+        for coll in collections:
+            try:
+                if self.vector_store.delete_by_metadata(coll, {"pg_doc_id": doc_id}):
+                    deleted_from.append(coll)
+            except Exception as exc:
+                logger.warning(f"Failed deleting pg_doc_id={doc_id} from '{coll}': {exc}")
+
+        if title and source_type:
+            eff_tenant = tenant_id or "default"
+            doc_key = hashlib.sha256(f"{eff_tenant}:{source_type}:{title}".encode("utf-8")).hexdigest()[:12]
+            target_coll = self.SOURCE_COLLECTION_MAP.get(source_type, "general_docs")
+            try:
+                if self.vector_store.delete_by_metadata(target_coll, {"doc_key": doc_key}) and target_coll not in deleted_from:
+                    deleted_from.append(target_coll)
+            except Exception as exc:
+                logger.warning(f"Failed deleting doc_key={doc_key} from '{target_coll}': {exc}")
+
+        return deleted_from

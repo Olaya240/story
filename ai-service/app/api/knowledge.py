@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.database import get_db
 from app.dependencies import get_knowledge_service
 from app.models.knowledge_models import (
+    DeleteDocumentResponse,
     IndexDatabaseRequest,
     IndexingReport,
     KnowledgeSearchRequest,
@@ -29,6 +30,19 @@ from app.utils.security import tenant_scope
 
 logger = setup_logger(__name__)
 router = APIRouter(prefix="/knowledge", tags=["Knowledge Base"])
+
+
+def _resolve_upload_tenant_id(requested_tenant_id: str, metadata: Optional[dict] = None) -> str:
+    """
+    Enforce server-side audience scoping for indexed documents.
+    Unpublished or HR_ADMIN-restricted documents are never indexed under 'default'.
+    """
+    meta = metadata or {}
+    audience = str(meta.get("audience", "")).upper()
+    if meta.get("is_published") is False or audience == "HR_ADMIN":
+        return "restricted:hr_admin"
+    cleaned = (requested_tenant_id or "default").strip()
+    return cleaned or "default"
 
 
 @router.post(
@@ -52,13 +66,14 @@ async def upload_document(
     Upload text document via JSON body. Requires ADMINISTRATOR or HR_MANAGER.
     """
     try:
-        logger.info(f"Indexing document: '{request.title}' by user={current_user.user_id} role={current_user.role}")
+        effective_tenant_id = _resolve_upload_tenant_id(request.tenant_id, request.metadata)
+        logger.info(f"Indexing document: '{request.title}' tenant={effective_tenant_id} by user={current_user.user_id} role={current_user.role}")
         return knowledge_service.upload_document(
             title=request.title,
             content=request.content,
             source_type=request.source_type,
             metadata=request.metadata,
-            tenant_id=request.tenant_id,
+            tenant_id=effective_tenant_id,
         )
     except Exception as exc:
         logger.error(f"Failed to process document upload: {exc}", exc_info=True)
@@ -93,7 +108,8 @@ async def upload_file(
     try:
         filename = file.filename or "uploaded_document"
         content_bytes = await file.read()
-        logger.info(f"Indexing file '{filename}' by user={current_user.user_id} role={current_user.role}")
+        effective_tenant_id = _resolve_upload_tenant_id(tenant_id)
+        logger.info(f"Indexing file '{filename}' tenant={effective_tenant_id} by user={current_user.user_id} role={current_user.role}")
 
         if filename.lower().endswith(".pdf"):
             logger.info(f"Extracting and indexing PDF file: {filename}")
@@ -101,7 +117,7 @@ async def upload_file(
                 filename=filename,
                 file_bytes=content_bytes,
                 source_type=source_type,
-                tenant_id=tenant_id,
+                tenant_id=effective_tenant_id,
             )
         else:
             text_content = content_bytes.decode("utf-8", errors="ignore")
@@ -109,7 +125,7 @@ async def upload_file(
                 title=filename,
                 content=text_content,
                 source_type=source_type,
-                tenant_id=tenant_id,
+                tenant_id=effective_tenant_id,
             )
     except Exception as exc:
         logger.error(f"Failed to process file upload: {exc}", exc_info=True)
@@ -189,4 +205,48 @@ async def search_knowledge(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Knowledge search failed: {str(exc)}",
+        )
+
+
+@router.delete(
+    "/{doc_id}",
+    response_model=DeleteDocumentResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Delete Indexed Document Chunks",
+    description="Remove all vector chunks for a KnowledgeDocument from ChromaDB. Requires ADMINISTRATOR or HR_MANAGER role.",
+    responses={
+        200: {"description": "Document chunks removed from ChromaDB"},
+        401: {"description": "Unauthorized: Missing, invalid, or expired JWT token"},
+        403: {"description": "Forbidden: Insufficient role permissions"},
+    },
+)
+async def delete_document(
+    doc_id: str,
+    title: Optional[str] = None,
+    source_type: Optional[str] = None,
+    tenant_id: Optional[str] = None,
+    current_user: AuthUser = Depends(require_roles("ADMINISTRATOR", "HR_MANAGER")),
+    knowledge_service: KnowledgeService = Depends(get_knowledge_service),
+) -> DeleteDocumentResponse:
+    """
+    Delete all ChromaDB chunks associated with a KnowledgeDocument.
+    """
+    try:
+        logger.info(f"Deleting vector chunks for doc_id={doc_id} by user={current_user.user_id} role={current_user.role}")
+        deleted_from = knowledge_service.delete_document(
+            doc_id=doc_id,
+            title=title,
+            source_type=source_type,
+            tenant_id=tenant_id,
+        )
+        return DeleteDocumentResponse(
+            doc_id=doc_id,
+            deleted_collections=deleted_from,
+            message=f"Removed chunks for '{doc_id}' from {len(deleted_from)} collection(s).",
+        )
+    except Exception as exc:
+        logger.error(f"Failed to delete vector chunks for {doc_id}: {exc}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to delete vector chunks: {str(exc)}",
         )

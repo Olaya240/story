@@ -151,6 +151,14 @@ export const aiService = {
     return res.data;
   },
 
+  async deleteKnowledgeDocument(
+    docId: string,
+    params?: { title?: string; source_type?: string; tenant_id?: string },
+  ): Promise<{ doc_id: string; deleted_collections: string[]; message: string }> {
+    const res = await aiClient.delete(`/knowledge/${encodeURIComponent(docId)}`, { params });
+    return res.data;
+  },
+
   // Database-backed Conversation APIs (Node.js)
   async getConversations() {
     try {

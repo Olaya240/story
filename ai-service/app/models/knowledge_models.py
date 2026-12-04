@@ -45,6 +45,12 @@ class UploadDocumentResponse(BaseModel):
     message: str
 
 
+class DeleteDocumentResponse(BaseModel):
+    doc_id: str
+    deleted_collections: list[str]
+    message: str
+
+
 # ── Indexing ──────────────────────────────────────────────────────────────────
 
 class IndexDatabaseRequest(BaseModel):

@@ -8,7 +8,7 @@ returns structured AgentResponse JSON containing agent metadata, citations, and 
 import asyncio
 import json
 from typing import AsyncGenerator, Optional
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import text
@@ -148,6 +148,7 @@ async def chat(
 )
 async def chat_stream(
     request: ChatRequest,
+    http_request: Request,
     current_user: AuthUser = Depends(get_current_user),
     db: Optional[AsyncSession] = Depends(get_db),
     chat_service: ChatService = Depends(get_chat_service),
@@ -160,15 +161,43 @@ async def chat_stream(
 
     async def event_generator() -> AsyncGenerator[str, None]:
         try:
-            # Step 1: Intent classification + knowledge retrieval (fast, no Ollama yet)
+            # Step 1: Intent classification + input validation
             intent, confidence = chat_service._classifier.classify(request.message)
             agent = chat_service._registry.select_agent(intent)
 
-            # Step 2: Retrieve knowledge (RAG + DB context)
+            if not agent.validate_input(request.message):
+                err_msg = "Invalid request: message cannot be empty."
+                yield f"data: {err_msg}\n\n"
+                meta = {
+                    "agent": agent.name,
+                    "intent": intent,
+                    "confidence": confidence,
+                    "answer": err_msg,
+                    "sources": [],
+                }
+                yield f"data: [DONE]{json.dumps(meta)}\n\n"
+                return
+
+            # Step 2: Retrieve knowledge (RAG + DB context) with server-derived tenant scope
             retrieved_chunks, db_context = await agent.retrieve_knowledge(
                 message=request.message, db=db,
                 tenant_ids=await tenant_scope(current_user, db),
             )
+
+            # Step 2b: Enforce deterministic grounding refusal before calling LLM
+            if agent.requires_grounding and not retrieved_chunks and not db_context:
+                refusal = "I couldn't find this information in the company knowledge base."
+                logger.info(f"[{agent.name}] Zero relevant context found for grounded streaming agent. Returning controlled refusal.")
+                yield f"data: {refusal}\n\n"
+                meta = {
+                    "agent": agent.name,
+                    "intent": intent,
+                    "confidence": confidence,
+                    "answer": refusal,
+                    "sources": [],
+                }
+                yield f"data: [DONE]{json.dumps(meta)}\n\n"
+                return
 
             # Step 3: Assemble prompt
             from app.models.agent_models import SourceCitation
@@ -216,6 +245,10 @@ async def chat_stream(
                 try:
                     for token in agent.ollama.generate_stream(prompt=prompt, system_prompt=""):
                         loop.call_soon_threadsafe(token_queue.put_nowait, token)
+                except ConnectionError:
+                    loop.call_soon_threadsafe(token_queue.put_nowait, "__OFFLINE__")
+                except TimeoutError:
+                    loop.call_soon_threadsafe(token_queue.put_nowait, "__ERROR__:The AI model took too long to respond. Please try again.")
                 except Exception as exc:
                     loop.call_soon_threadsafe(token_queue.put_nowait, f"__ERROR__:{exc}")
                 finally:
@@ -227,9 +260,15 @@ async def chat_stream(
 
             full_answer = ""
             while True:
+                if await http_request.is_disconnected():
+                    logger.info(f"Client disconnected during /chat/stream for user={current_user.user_id}")
+                    return
                 token = await token_queue.get()
                 if token is None:  # stream finished
                     break
+                if token == "__OFFLINE__":
+                    yield "data: __OFFLINE__\n\n"
+                    return
                 if isinstance(token, str) and token.startswith("__ERROR__:"):
                     error_msg = token[len("__ERROR__:"):]
                     yield f"data: __ERROR__:{error_msg}\n\n"
@@ -250,6 +289,7 @@ async def chat_stream(
                         "title": c.title,
                         "source_type": c.source_type,
                         "score": c.score,
+                        "collection": c.collection,
                     }
                     for c in citations
                 ],
@@ -258,6 +298,8 @@ async def chat_stream(
 
         except ConnectionError:
             yield "data: __OFFLINE__\n\n"
+        except TimeoutError:
+            yield "data: __ERROR__:The AI model took too long to respond. Please try again.\n\n"
         except Exception as exc:
             logger.error(f"Stream error: {exc}")
             yield f"data: __ERROR__:{str(exc)}\n\n"
