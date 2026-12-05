@@ -1,4 +1,5 @@
 import { v2 as cloudinary } from "cloudinary";
+import { ApiError } from "../middlewares/error.js";
 
 cloudinary.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
@@ -14,6 +15,7 @@ export interface UploadResult {
   fileType: "Image" | "PDF" | "Video" | "Document";
   size: number;
   format?: string;
+  resourceType?: "image" | "video" | "raw";
 }
 
 function detectFileType(mimetype: string): "Image" | "PDF" | "Video" | "Document" {
@@ -49,12 +51,33 @@ export const uploadToCloudinary = (
           fileName: originalname,
           fileType,
           size: result.bytes,
-          format: result.format
+          format: result.format,
+          resourceType
         });
       }
     );
     stream.end(buffer);
   });
+};
+
+export const deleteFromCloudinary = async (
+  publicId: string,
+  resourceType: "image" | "video" | "raw"
+): Promise<void> => {
+  const configured = process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET;
+  if (!configured) throw new ApiError(503, "File storage cleanup is unavailable");
+  if (!publicId || !resourceType) throw new ApiError(409, "Provider deletion metadata is unavailable");
+  try {
+    const result = await cloudinary.uploader.destroy(publicId, {
+      resource_type: resourceType,
+      invalidate: true
+    });
+    if (result.result !== "ok" && result.result !== "not found") {
+      throw new Error("Provider did not confirm deletion");
+    }
+  } catch {
+    throw new ApiError(503, "File storage cleanup is unavailable");
+  }
 };
 
 export const processFileUpload = async (
@@ -65,25 +88,9 @@ export const processFileUpload = async (
     process.env.CLOUDINARY_API_KEY &&
     process.env.CLOUDINARY_API_SECRET;
 
-  const fileType = detectFileType(file.mimetype);
-
-  if (hasCloudinary && file.buffer) {
-    return uploadToCloudinary(file.buffer, file.originalname, file.mimetype);
+  if (!hasCloudinary) {
+    throw new ApiError(503, "File storage is unavailable");
   }
-
-  // Demo fallback
-  const DEMO_URLS: Record<string, string> = {
-    Image: "https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=1200&q=80",
-    PDF: "https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf",
-    Video: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
-    Document: "https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf"
-  };
-
-  return {
-    fileUrl: DEMO_URLS[fileType] ?? DEMO_URLS["Document"]!,
-    publicId: `demo/${Date.now()}`,
-    fileName: file.originalname,
-    fileType,
-    size: file.size || 1024 * 150
-  };
+  if (!file.buffer?.length) throw new ApiError(400, "Uploaded file is empty");
+  return uploadToCloudinary(file.buffer, file.originalname, file.mimetype);
 };

@@ -76,7 +76,7 @@ async function main() {
   console.log("══════════════════════════════════════════════════════════════\n");
 
   const adminEmail = process.env.INITIAL_ADMIN_EMAIL || "admin@hotels-story.com";
-  const adminPassword = process.env.INITIAL_ADMIN_PASSWORD || "HospitalityAdmin2026!";
+  const adminPassword = process.env.INITIAL_ADMIN_PASSWORD;
 
   // 1. Safe Provisioning of Core Departments
   console.log("1. Provisioning core departments (idempotent)...");
@@ -94,6 +94,10 @@ async function main() {
   });
 
   if (!existingUser) {
+    if (!adminPassword || adminPassword.length < 16) {
+      throw new Error("INITIAL_ADMIN_PASSWORD must be explicitly configured with at least 16 characters before creating the initial administrator.");
+    }
+
     let adminEmployee = await prisma.employee.findUnique({
       where: { email: adminEmail }
     });

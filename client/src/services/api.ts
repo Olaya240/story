@@ -18,6 +18,16 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error?.response?.status === 401 && window.localStorage.getItem("story-token")) {
+      window.dispatchEvent(new Event("story-connect:session-expired"));
+    }
+    return Promise.reject(error);
+  }
+);
+
 export const fetcher = async <T>(url: string) => {
   const { data } = await api.get<T>(url);
   return data;

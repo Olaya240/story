@@ -41,11 +41,13 @@ class ChatRequest(BaseModel):
         max_length=2000,
         description="The user's message or question.",
     )
+    conversation_id: str | None = Field(default=None, description="Existing conversation owned by the authenticated user.")
 
     model_config = {
         "json_schema_extra": {
             "example": {
                 "message": "Recommend training for a receptionist."
+                ,"conversation_id": None
             }
         }
     }

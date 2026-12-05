@@ -4,6 +4,9 @@
   "version": "1.0.0",
   "type": "module",
   "description": "Story Connect employee experience platform for luxury hotels.",
+  "engines": {
+    "node": ">=22.0.0"
+  },
   "workspaces": [
     "client",
     "server",

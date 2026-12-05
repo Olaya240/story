@@ -178,16 +178,14 @@ async def chat_stream(
                 yield f"data: [DONE]{json.dumps(meta)}\n\n"
                 return
 
-            # Step 2: Retrieve knowledge (RAG + DB context) with server-derived tenant scope
-            retrieved_chunks, db_context = await agent.retrieve_knowledge(
-                message=request.message, db=db,
+            # Step 2 & 3: Shared retrieval, evidence validation, citation filtering & prompt rendering
+            refusal, prompt, citations = await agent.prepare_execution(
+                message=request.message,
+                db=db,
                 tenant_ids=await tenant_scope(current_user, db),
             )
-
-            # Step 2b: Enforce deterministic grounding refusal before calling LLM
-            if agent.requires_grounding and not retrieved_chunks and not db_context:
-                refusal = "I couldn't find this information in the company knowledge base."
-                logger.info(f"[{agent.name}] Zero relevant context found for grounded streaming agent. Returning controlled refusal.")
+            if refusal is not None:
+                logger.info(f"[{agent.name}] Grounded streaming agent refused unsupported query.")
                 yield f"data: {refusal}\n\n"
                 meta = {
                     "agent": agent.name,
@@ -198,44 +196,6 @@ async def chat_stream(
                 }
                 yield f"data: [DONE]{json.dumps(meta)}\n\n"
                 return
-
-            # Step 3: Assemble prompt
-            from app.models.agent_models import SourceCitation
-            context_parts = []
-            citations = []
-
-            if retrieved_chunks:
-                context_parts.append("=== KNOWLEDGE CHUNKS ===")
-                for chunk in retrieved_chunks:
-                    context_parts.append(f"[{chunk.title}]\n{chunk.text.strip()}")
-                    citations.append(
-                        SourceCitation(
-                            title=chunk.title,
-                            source_type=chunk.source_type,
-                            score=chunk.score,
-                            collection=chunk.collection,
-                            metadata=chunk.metadata,
-                        )
-                    )
-
-            if db_context:
-                context_parts.append("\n=== DATABASE RECORDS ===")
-                context_parts.append(db_context.strip())
-                citations.append(
-                    SourceCitation(
-                        title="Story Connect PostgreSQL DB",
-                        source_type="database",
-                        score=1.0,
-                        metadata={"entity": intent},
-                    )
-                )
-
-            full_context = "\n\n".join(context_parts) if context_parts else "No relevant context found."
-            prompt = agent.prompt_loader.render(
-                filename=agent.prompt_filename,
-                context=full_context,
-                question=request.message,
-            )
 
             # Step 4: Stream Ollama tokens in a thread (non-blocking)
             token_queue: asyncio.Queue[str | None] = asyncio.Queue()

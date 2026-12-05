@@ -99,25 +99,37 @@ class ContextService:
             return ""
 
         try:
-            match intent:
-                case Intent.TRAINING_RECOMMENDATION:
-                    return await self._training_context(db, message)
-                case Intent.HR_POLICY:
-                    return await self._policy_context(db, message)
-                case Intent.CAREER_ADVICE:
-                    return await self._career_context(db, message)
-                case Intent.SURVEY_ANALYSIS:
-                    return await self._survey_context(db)
-                case Intent.RECOGNITION:
-                    return await self._recognition_context(db)
-                case _:
-                    return ""
+            if hasattr(db, "begin_nested"):
+                async with db.begin_nested():
+                    return await self._dispatch_intent(intent, db, message)
+            return await self._dispatch_intent(intent, db, message)
         except Exception as exc:
-            logger.error(
-                f"ContextService failed for intent={intent}: {exc}",
-                exc_info=True,
-            )
+            msg = str(exc)
+            if "does not exist" in msg or "UndefinedTableError" in msg:
+                logger.debug(f"ContextService skipped missing legacy table for intent={intent}")
+            else:
+                logger.error(
+                    f"ContextService failed for intent={intent}: {exc}",
+                    exc_info=True,
+                )
             return ""  # Graceful degradation — AI responds without DB context
+
+    async def _dispatch_intent(
+        self, intent: str, db: AsyncSession, message: str
+    ) -> str:
+        match intent:
+            case Intent.TRAINING_RECOMMENDATION:
+                return await self._training_context(db, message)
+            case Intent.HR_POLICY:
+                return await self._policy_context(db, message)
+            case Intent.CAREER_ADVICE:
+                return await self._career_context(db, message)
+            case Intent.SURVEY_ANALYSIS:
+                return await self._survey_context(db)
+            case Intent.RECOGNITION:
+                return await self._recognition_context(db)
+            case _:
+                return ""
 
     # ── Intent-Specific Context Builders ─────────────────────────────────────
 

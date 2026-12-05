@@ -17,6 +17,7 @@ import {
   Building2,
   Calendar,
   Sparkles,
+  KeyRound,
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { api, fetcher } from "@/services/api";
@@ -104,26 +105,44 @@ export default function SettingsPage() {
     });
   };
 
-  if (isLoading) {
-    return (
-      <div className="max-w-[1280px] mx-auto py-24 text-center flex flex-col items-center justify-center gap-3">
-        <Loader2 className="w-8 h-8 animate-spin text-[#C9A227]" />
-        <p className="text-sm font-semibold text-gray-500">Loading verified account preferencesâ€¦</p>
-      </div>
-    );
-  }
+  const [pwForm, setPwForm] = useState({
+    currentPassword: "",
+    newPassword: "",
+    confirmPassword: "",
+  });
 
-  if (isError) {
-    return (
-      <div className="max-w-[1280px] mx-auto py-12">
-        <div className="bg-rose-50 border border-rose-200 text-rose-800 rounded-2xl p-6 text-center space-y-3">
-          <AlertCircle className="w-8 h-8 text-rose-600 mx-auto" />
-          <h2 className="text-lg font-bold">Failed to load account settings</h2>
-          <p className="text-xs text-rose-600">Please check your network connection and try again.</p>
-        </div>
-      </div>
-    );
-  }
+  const changePwMutation = useMutation({
+    mutationFn: (data: { currentPassword: string; newPassword: string }) =>
+      api.post("/profile/change-password", data),
+    onSuccess: () => {
+      toast.success("Security password updated successfully!");
+      setPwForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.message || "Failed to update password. Verify current password.");
+    },
+  });
+
+  const handlePasswordChange = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pwForm.currentPassword) {
+      toast.error("Current password is required.");
+      return;
+    }
+    if (pwForm.newPassword.length < 8) {
+      toast.error("New password must be at least 8 characters.");
+      return;
+    }
+    if (pwForm.newPassword !== pwForm.confirmPassword) {
+      toast.error("New passwords do not match.");
+      return;
+    }
+    changePwMutation.mutate({
+      currentPassword: pwForm.currentPassword,
+      newPassword: pwForm.newPassword,
+    });
+  };
+
 
   return (
     <div className="max-w-[1280px] mx-auto space-y-8 pb-12">
@@ -435,10 +454,61 @@ export default function SettingsPage() {
               <div className="flex justify-between items-center py-2">
                 <span className="text-gray-500">Audit Logging Status</span>
                 <span className="font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full">
-                  Active â€¢ Recorded in Prisma AuditLog
+                  Active • Recorded in Prisma AuditLog
                 </span>
               </div>
             </div>
+          </div>
+
+          {/* Change Password Card */}
+          <div className="bg-white rounded-3xl p-8 border border-gray-100 shadow-sm space-y-6">
+            <div className="flex items-center gap-2 border-b border-gray-100 pb-4">
+              <KeyRound className="w-4 h-4 text-[#C9A227]" />
+              <h3 className="text-base font-bold text-gray-900">Change Account Password</h3>
+            </div>
+
+            <form onSubmit={handlePasswordChange} className="space-y-4 max-w-md">
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">Current Password</label>
+                <input
+                  type="password"
+                  value={pwForm.currentPassword}
+                  onChange={(e) => setPwForm({ ...pwForm, currentPassword: e.target.value })}
+                  placeholder="Enter your current password"
+                  className="w-full px-3.5 py-2 text-xs border border-gray-200 rounded-xl focus:border-[#C9A227] outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">New Password (min 8 chars)</label>
+                <input
+                  type="password"
+                  value={pwForm.newPassword}
+                  onChange={(e) => setPwForm({ ...pwForm, newPassword: e.target.value })}
+                  placeholder="Enter new secure password"
+                  className="w-full px-3.5 py-2 text-xs border border-gray-200 rounded-xl focus:border-[#C9A227] outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">Confirm New Password</label>
+                <input
+                  type="password"
+                  value={pwForm.confirmPassword}
+                  onChange={(e) => setPwForm({ ...pwForm, confirmPassword: e.target.value })}
+                  placeholder="Confirm new password"
+                  className="w-full px-3.5 py-2 text-xs border border-gray-200 rounded-xl focus:border-[#C9A227] outline-none"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={changePwMutation.isPending}
+                className="px-5 py-2.5 bg-[#C9A227] text-black font-bold text-xs rounded-xl hover:bg-[#d8b030] transition-colors disabled:opacity-50"
+              >
+                {changePwMutation.isPending ? "Updating Password…" : "Update Password"}
+              </button>
+            </form>
           </div>
         </div>
       )}

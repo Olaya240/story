@@ -37,6 +37,7 @@ class ChatService:
         message: str,
         db: Optional[AsyncSession] = None,
         tenant_id: str = "default",
+        tenant_ids: Optional[list[str]] = None,
     ) -> AgentResponse:
         """
         Execute intent detection, select specialized agent, and return structured AgentResponse.
@@ -57,6 +58,7 @@ class ChatService:
             confidence=confidence,
             db=db,
             tenant_id=tenant_id,
+            tenant_ids=tenant_ids,
         )
         logger.info(f"[3/3] Executed {agent.name} successfully")
 

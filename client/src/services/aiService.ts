@@ -18,12 +18,27 @@ aiClient.interceptors.request.use((config) => {
 
 export const aiService = {
   async chat(message: string, action: string = "chat", conversationId?: string): Promise<AgentResponse> {
+    if (action === "chat") {
+      try {
+        const response = await aiClient.post<AgentResponse>("/chat", {
+          message,
+          ...(conversationId ? { conversation_id: conversationId } : {}),
+        });
+        return response.data;
+      } catch (error: any) {
+        throw new Error(error.response?.data?.detail || error.message || "Failed to get AI response. Please check connection.");
+      }
+    }
+
     try {
       const response = await api.post<AgentResponse>("/ai/query", { prompt: message, action, conversationId });
       return response.data;
     } catch (error: any) {
       try {
-        const response = await aiClient.post<AgentResponse>("/chat", { message });
+        const response = await aiClient.post<AgentResponse>("/chat", {
+          message,
+          ...(conversationId ? { conversation_id: conversationId } : {}),
+        });
         return response.data;
       } catch {
         throw new Error(error.response?.data?.detail || error.message || "Failed to get AI response. Please check connection.");

@@ -459,7 +459,5 @@ export const roleLabels: Record<Role, string> = {
   EMPLOYEE: "Employee"
 };
 
-export const demoPassword = "StoryConnect2026!";
-
 
 

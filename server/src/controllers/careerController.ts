@@ -657,13 +657,16 @@ export const updateInternalApplication: RequestHandler = async (req, res, next) 
 
     const existing = await prisma.internalApplication.findUnique({
       where: { id },
-      include: { job: true, employee: true }
+      include: { job: true, employee: { include: { department: true } } }
     });
 
     if (!existing) throw new ApiError(404, "Application not found");
 
     if (!managerRoles.includes(user.role as any)) {
       throw new ApiError(403, "Permission denied to update application review status");
+    }
+    if (user.role === "DEPARTMENT_MANAGER" && existing.employee.department.name !== user.department) {
+      throw new ApiError(403, "Department managers can only update applications for employees in their own department");
     }
 
     const updated = await prisma.internalApplication.update({
@@ -718,7 +721,9 @@ export const getInternalApplication: RequestHandler = async (req, res, next) => 
 
     if (!application) throw new ApiError(404, "Application record not found");
 
-    if (!managerRoles.includes(user.role as any) && application.employeeId !== user.id) {
+    const isGlobalCareerManager = adminRoles.includes(user.role as any);
+    const isSameDepartmentManager = user.role === "DEPARTMENT_MANAGER" && application.employee.department.name === user.department;
+    if (!isGlobalCareerManager && !isSameDepartmentManager && application.employeeId !== user.id) {
       throw new ApiError(403, "Permission denied to view this application");
     }
 
@@ -1100,6 +1105,17 @@ async function checkEmployeeScope(user: NonNullable<Express.Request["user"]>, ta
     return targetEmployeeId;
   }
   throw new ApiError(403, "Employees are not authorized to access another employee's career data");
+}
+
+async function assertMentorshipDepartmentScope(user: NonNullable<Express.Request["user"]>, employeeId: string): Promise<void> {
+  if (user.role !== "DEPARTMENT_MANAGER") return;
+  const employee = await prisma.employee.findUnique({
+    where: { id: employeeId },
+    select: { department: { select: { name: true } } },
+  });
+  if (!employee || employee.department.name !== user.department) {
+    throw new ApiError(403, "Department managers can only manage mentorship resources for their own department");
+  }
 }
 
 export const getCareerTimeline: RequestHandler = async (req, res, next) => {
@@ -1750,13 +1766,16 @@ export const updateMentorshipRequest: RequestHandler = async (req, res, next) =>
 
     const existing = await prisma.mentorshipRequest.findUnique({
       where: { id },
-      include: { mentor: true, employee: true }
+      include: { mentor: true, employee: { include: { department: true } } }
     });
 
     if (!existing) throw new ApiError(404, "Mentorship request not found");
 
     if (existing.mentorId !== user.id && existing.employeeId !== user.id && !managerRoles.includes(user.role as any)) {
       throw new ApiError(403, "Permission denied to update this request");
+    }
+    if (user.role === "DEPARTMENT_MANAGER" && existing.mentorId !== user.id && existing.employeeId !== user.id) {
+      await assertMentorshipDepartmentScope(user, existing.employeeId);
     }
 
     const updated = await prisma.mentorshipRequest.update({
@@ -1820,6 +1839,14 @@ export const createMentorshipSession: RequestHandler = async (req, res, next) =>
 
     const targetMenteeId = body.employeeId || user.id;
 
+    // Authorization: the caller must be the mentor OR the mentee, or have elevated role
+    if (body.mentorId !== user.id && targetMenteeId !== user.id && !managerRoles.includes(user.role as any)) {
+      throw new ApiError(403, "You can only create mentorship sessions you are part of as mentor or mentee");
+    }
+    if (user.role === "DEPARTMENT_MANAGER" && body.mentorId !== user.id && targetMenteeId !== user.id) {
+      await assertMentorshipDepartmentScope(user, targetMenteeId);
+    }
+
     const session = await prisma.mentorshipSession.create({
       data: {
         mentorId: body.mentorId,
@@ -1860,13 +1887,16 @@ export const updateMentorshipSession: RequestHandler = async (req, res, next) =>
 
     const existing = await prisma.mentorshipSession.findUnique({
       where: { id },
-      include: { mentor: true, employee: true }
+      include: { mentor: true, employee: { include: { department: true } } }
     });
 
     if (!existing) throw new ApiError(404, "Mentorship session not found");
 
     if (existing.mentorId !== user.id && existing.employeeId !== user.id && !managerRoles.includes(user.role as any)) {
       throw new ApiError(403, "Permission denied to update this session");
+    }
+    if (user.role === "DEPARTMENT_MANAGER" && existing.mentorId !== user.id && existing.employeeId !== user.id) {
+      await assertMentorshipDepartmentScope(user, existing.employeeId);
     }
 
     const updated = await prisma.mentorshipSession.update({
@@ -1903,10 +1933,18 @@ export const createMentorshipGoal: RequestHandler = async (req, res, next) => {
     const body = mentorshipGoalSchema.parse(req.body);
 
     const session = await prisma.mentorshipSession.findUnique({
-      where: { id: body.mentorshipSessionId }
+      where: { id: body.mentorshipSessionId },
+      include: { employee: { include: { department: true } } }
     });
 
     if (!session) throw new ApiError(404, "Mentorship session not found");
+
+    if (session.mentorId !== user.id && session.employeeId !== user.id && !managerRoles.includes(user.role as any)) {
+      throw new ApiError(403, "You can only add goals to your own mentorship sessions");
+    }
+    if (user.role === "DEPARTMENT_MANAGER" && session.mentorId !== user.id && session.employeeId !== user.id) {
+      await assertMentorshipDepartmentScope(user, session.employeeId);
+    }
 
     const goal = await prisma.mentorshipGoal.create({
       data: {
@@ -1930,6 +1968,22 @@ export const updateMentorshipGoal: RequestHandler = async (req, res, next) => {
     const user = getUser(req);
     const id = req.params.id as string;
     const body = mentorshipGoalUpdateSchema.parse(req.body);
+
+    // IDOR: verify the goal belongs to a session the caller is part of
+    const existingGoal = await prisma.mentorshipGoal.findUnique({
+      where: { id },
+      include: { mentorshipSession: { include: { employee: { include: { department: true } } } } }
+    });
+
+    if (!existingGoal) throw new ApiError(404, "Mentorship goal not found");
+
+    const session = existingGoal.mentorshipSession;
+    if (session.mentorId !== user.id && session.employeeId !== user.id && !managerRoles.includes(user.role as any)) {
+      throw new ApiError(403, "You can only update goals in your own mentorship sessions");
+    }
+    if (user.role === "DEPARTMENT_MANAGER" && session.mentorId !== user.id && session.employeeId !== user.id) {
+      await assertMentorshipDepartmentScope(user, session.employeeId);
+    }
 
     const updated = await prisma.mentorshipGoal.update({
       where: { id },
@@ -1988,13 +2042,16 @@ export const createMentorshipFeedback: RequestHandler = async (req, res, next) =
 
     const session = await prisma.mentorshipSession.findUnique({
       where: { id: sessionId },
-      include: { mentor: true, employee: true }
+      include: { mentor: true, employee: { include: { department: true } } }
     });
 
     if (!session) throw new ApiError(404, "Mentorship session not found");
 
     if (session.employeeId !== user.id && session.mentorId !== user.id && !managerRoles.includes(user.role as any)) {
       throw new ApiError(403, "Permission denied to submit feedback for this session");
+    }
+    if (user.role === "DEPARTMENT_MANAGER" && session.employeeId !== user.id && session.mentorId !== user.id) {
+      await assertMentorshipDepartmentScope(user, session.employeeId);
     }
 
     const created = await prisma.mentorshipFeedback.create({
@@ -2017,6 +2074,17 @@ export const listMentorshipFeedback: RequestHandler = async (req, res, next) => 
   try {
     const user = getUser(req);
     const sessionId = req.params.id as string;
+    const session = await prisma.mentorshipSession.findUnique({
+      where: { id: sessionId },
+      select: { mentorId: true, employeeId: true, employee: { select: { department: { select: { name: true } } } } }
+    });
+    if (!session) throw new ApiError(404, "Mentorship session not found");
+    if (session.employeeId !== user.id && session.mentorId !== user.id && !managerRoles.includes(user.role as any)) {
+      throw new ApiError(403, "Permission denied to view feedback for this session");
+    }
+    if (user.role === "DEPARTMENT_MANAGER" && session.employeeId !== user.id && session.mentorId !== user.id && session.employee.department.name !== user.department) {
+      throw new ApiError(403, "Department managers can only view mentorship feedback for their own department");
+    }
 
     const feedback = await prisma.mentorshipFeedback.findMany({
       where: { mentorshipSessionId: sessionId },
@@ -2028,6 +2096,3 @@ export const listMentorshipFeedback: RequestHandler = async (req, res, next) => 
     next(err);
   }
 };
-
-
-

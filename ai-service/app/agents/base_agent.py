@@ -20,6 +20,7 @@ from app.models.agent_models import AgentResponse, SourceCitation
 from app.services.context_service import ContextService
 from app.services.ollama_service import OllamaService
 from app.services.prompt_loader import PromptLoader
+from app.services.rag.grounding import build_context_and_citations, evaluate_grounding
 from app.services.rag.retriever import Retriever, RetrievedChunk
 from app.utils.logger import setup_logger
 
@@ -68,6 +69,15 @@ class BaseAgent(ABC):
         """Default vector collections searched by this agent."""
         return ["hr_policies", "training_docs", "general_docs"]
 
+    @property
+    def requires_grounding(self) -> bool:
+        """
+        When True, if no relevant knowledge chunks and no DB context are retrieved,
+        the agent returns a controlled missing-info refusal without invoking LLM generation.
+        Prevents hallucinated facts and policies.
+        """
+        return False
+
     # ── Agent Specific Overrides ──────────────────────────────────────────────
 
     def validate_input(self, message: str) -> bool:
@@ -81,6 +91,7 @@ class BaseAgent(ABC):
         message: str,
         db: Optional[AsyncSession],
         tenant_id: str = "default",
+        tenant_ids: Optional[list[str]] = None,
     ) -> tuple[list[RetrievedChunk], str]:
         """
         Agent-specific Knowledge Retrieval Strategy.
@@ -95,6 +106,7 @@ class BaseAgent(ABC):
                 collection=coll,
                 top_k=4,
                 tenant_id=tenant_id,
+                tenant_ids=tenant_ids,
             )
             chunks.extend(r)
 
@@ -113,6 +125,58 @@ class BaseAgent(ABC):
 
         return dedup_chunks, db_context
 
+    async def prepare_execution(
+        self,
+        message: str,
+        db: Optional[AsyncSession] = None,
+        tenant_id: str = "default",
+        tenant_ids: Optional[list[str]] = None,
+    ) -> tuple[Optional[str], str, list[SourceCitation]]:
+        """
+        Shared retrieval, evidence validation, citation filtering, and prompt rendering
+        used by both non-streaming (`process`) and streaming (`/chat/stream`) paths.
+
+        Returns:
+            (refusal_message, rendered_prompt, supporting_citations)
+        """
+        retrieved_chunks, db_context = await self.retrieve_knowledge(
+            message=message, db=db, tenant_id=tenant_id, tenant_ids=tenant_ids
+        )
+
+        evaluation = await asyncio.to_thread(
+            evaluate_grounding,
+            question=message,
+            chunks=retrieved_chunks,
+            db_context=db_context,
+            requires_grounding=self.requires_grounding,
+            ollama=self.ollama if self.requires_grounding else None,
+        )
+
+        if evaluation.status == "UNSUPPORTED":
+            logger.info(
+                f"[{self.name}] Grounding check refused unsupported query "
+                f"(retrieved={len(retrieved_chunks)})."
+            )
+            return (
+                evaluation.refusal_message
+                or "I couldn't find this information in the available company documents.",
+                "",
+                [],
+            )
+
+        full_context, citations = build_context_and_citations(
+            evaluation=evaluation,
+            intent=self.intent,
+            db_context=db_context,
+        )
+
+        prompt = self.prompt_loader.render(
+            filename=self.prompt_filename,
+            context=full_context,
+            question=message,
+        )
+        return None, prompt, citations
+
     # ── Template Method Execution Pipeline ─────────────────────────────────────
 
     async def process(
@@ -121,6 +185,7 @@ class BaseAgent(ABC):
         confidence: float = 1.0,
         db: Optional[AsyncSession] = None,
         tenant_id: str = "default",
+        tenant_ids: Optional[list[str]] = None,
     ) -> AgentResponse:
         """
         Execute full specialized agent pipeline and return structured AgentResponse.
@@ -137,49 +202,18 @@ class BaseAgent(ABC):
                 answer="Invalid request: message cannot be empty.",
             )
 
-        # 2. Retrieval Strategy
-        retrieved_chunks, db_context = await self.retrieve_knowledge(
-            message=message, db=db, tenant_id=tenant_id
+        # 2-4. Retrieval, Evidence Validation, Citation Filtering & Prompt Rendering
+        refusal, prompt, citations = await self.prepare_execution(
+            message=message, db=db, tenant_id=tenant_id, tenant_ids=tenant_ids
         )
-
-        # 3. Assemble Context & Citations
-        context_parts = []
-        citations: list[SourceCitation] = []
-
-        if retrieved_chunks:
-            context_parts.append("=== KNOWLEDGE CHUNKS ===")
-            for chunk in retrieved_chunks:
-                context_parts.append(f"[{chunk.title}]\n{chunk.text.strip()}")
-                citations.append(
-                    SourceCitation(
-                        title=chunk.title,
-                        source_type=chunk.source_type,
-                        score=chunk.score,
-                        collection=chunk.collection,
-                        metadata=chunk.metadata,
-                    )
-                )
-
-        if db_context:
-            context_parts.append("\n=== DATABASE RECORDS ===")
-            context_parts.append(db_context.strip())
-            citations.append(
-                SourceCitation(
-                    title="Story Connect PostgreSQL DB",
-                    source_type="database",
-                    score=1.0,
-                    metadata={"entity": self.intent},
-                )
+        if refusal is not None:
+            return AgentResponse(
+                agent=self.name,
+                intent=self.intent,
+                confidence=confidence,
+                sources=[],
+                answer=refusal,
             )
-
-        full_context = "\n\n".join(context_parts) if context_parts else "No relevant context found."
-
-        # 4. Render External Prompt Template
-        prompt = self.prompt_loader.render(
-            filename=self.prompt_filename,
-            context=full_context,
-            question=message,
-        )
 
         # 5. Call Ollama Model in thread pool (non-blocking async)
         answer = await asyncio.to_thread(

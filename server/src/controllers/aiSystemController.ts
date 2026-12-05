@@ -55,15 +55,20 @@ export const executeAiQuery: RequestHandler = async (req, res, next) => {
     const promptLower = body.prompt.toLowerCase();
 
     // Context & Role Retrieval
-    const employee = await prisma.employee.findUnique({
-      where: { id: user.id },
-      include: {
-        department: true,
-        skills: true,
-        careers: { take: 1, orderBy: { updatedAt: "desc" } },
-        goals: { where: { status: { not: "COMPLETED" } }, take: 3 },
-      }
-    });
+    let employee: any = null;
+    try {
+      employee = await prisma.employee.findUnique({
+        where: { id: user.id },
+        include: {
+          department: true,
+          skills: true,
+          careers: { take: 1, orderBy: { updatedAt: "desc" } },
+          goals: { where: { status: { not: "COMPLETED" } }, take: 3 },
+        }
+      });
+    } catch {
+      // Database offline — continue with available user context
+    }
 
     const apiKey = process.env.OPENAI_API_KEY;
 
@@ -152,17 +157,22 @@ export const executeAiQuery: RequestHandler = async (req, res, next) => {
         agent = "HRAssistant";
         intent = "HR_POLICY_GUIDANCE";
 
-        const matchingDocs = await prisma.knowledgeDocument.findMany({
-          where: {
-            isPublished: true,
-            OR: [
-              { category: { in: ["HR_POLICY", "BENEFITS"] } },
-              { title: { contains: promptLower.slice(0, 20) } },
-              { content: { contains: promptLower.slice(0, 20) } },
-            ]
-          },
-          take: 3
-        });
+        let matchingDocs: any[] = [];
+        try {
+          matchingDocs = await prisma.knowledgeDocument.findMany({
+            where: {
+              isPublished: true,
+              OR: [
+                { category: { in: ["HR_POLICY", "BENEFITS"] } },
+                { title: { contains: promptLower.slice(0, 20) } },
+                { content: { contains: promptLower.slice(0, 20) } },
+              ]
+            },
+            take: 3
+          });
+        } catch {
+          // DB offline — proceed with built-in SOP guidelines
+        }
 
         if (promptLower.includes("leave") || promptLower.includes("pto") || promptLower.includes("vacation")) {
           answer = `✨ **Story Luxury Hotel — Leave & Time Off Policy**\n\n- **Annual Paid Leave:** All colleagues accrue **2.5 paid leave days per month** (30 calendar days annually).\n- **Sick Leave:** Up to 15 days on full pay per calendar year with verified medical certificate.\n- **Application Workflow:** Submit leave requests via Story Connect at least **14 days in advance** for department manager endorsement.\n- **High Occupancy Blackout:** Blackout periods apply during annual Gala Weeks (Dec 20 – Jan 5).\n\n*Would you like me to guide you through submitting a leave request?*`;
@@ -178,39 +188,57 @@ export const executeAiQuery: RequestHandler = async (req, res, next) => {
         agent = "TrainingAdvisor";
         intent = "COURSE_RECOMMENDATION";
 
-        const availableCourses = await prisma.course.findMany({
-          take: 3,
-          select: { id: true, title: true, level: true, duration: true }
-        });
+        let availableCourses: any[] = [];
+        try {
+          availableCourses = await prisma.course.findMany({
+            take: 3,
+            select: { id: true, title: true, level: true, duration: true }
+          });
+        } catch {
+          // DB offline — proceed with hospitality curriculum standard
+        }
 
         const courseList = availableCourses.length > 0
           ? availableCourses.map((c, i) => `${i + 1}. **${c.title}** (${c.level || "Intermediate"} · ${c.duration || "45m"})`).join("\n")
           : `1. **VIP Guest Service Recovery & Etiquette** (Advanced · 90m)\n2. **Opera Cloud PMS & Front Desk Operations** (Intermediate · 60m)\n3. **Luxury Sommelier & Fine Dining Mastery** (Advanced · 120m)`;
 
-        answer = `🎓 **Story AI Personalized Learning Recommendations**\n\nTailored for your role as **${employee?.title || "Hospitality Professional"}** in **${employee?.department.name || "Operations"}**:\n\n${courseList}\n\n💡 *Tip: Completing these certifications boosts your promotion readiness score by up to 20%.*`;
+        answer = `🎓 **Story AI Personalized Learning Recommendations**\n\nTailored for your role as **${employee?.title || "Hospitality Professional"}** in **${employee?.department?.name || "Operations"}**:\n\n${courseList}\n\n💡 *Tip: Completing these certifications boosts your promotion readiness score by up to 20%.*`;
         sources = ["LMS Course Catalog", "Department Competency Matrix"];
       } else if (body.action === "career_advisor" || promptLower.includes("promotion") || promptLower.includes("career") || promptLower.includes("path") || promptLower.includes("advance") || promptLower.includes("skill gap")) {
         agent = "CareerAdvisor";
         intent = "CAREER_GROWTH_ADVICE";
 
-        const targetPath = await prisma.careerPath.findFirst({
-          where: { department: employee?.department.name || "Front Office" },
-          orderBy: { level: "asc" }
-        });
+        let targetPath: any = null;
+        try {
+          targetPath = await prisma.careerPath.findFirst({
+            where: { department: employee?.department?.name || "Front Office" },
+            orderBy: { level: "asc" }
+          });
+        } catch {
+          // DB offline — proceed with career framework standard
+        }
 
-        answer = `🏆 **Story Career Advisor & Promotion Readiness**\n\n- **Current Role:** ${employee?.title || "Front Desk Professional"} (${employee?.department.name || "Operations"})\n- **Target Progression:** ${targetPath ? targetPath.title : "Supervisor / Assistant Manager"}\n- **Required Experience:** ${targetPath ? `${targetPath.requiredMonths} months` : "12-18 months in current level"}\n- **Core Competencies to Master:** ${targetPath ? targetPath.coreSkills : "Guest Escalation Management, Team Huddle Leadership, Budgeting"}\n\n📈 **Promotion Readiness Checklist:**\n- Maintain an average performance score of ≥ 8.0/10\n- Complete all department compliance & LMS modules\n- Achieve at least 2 active goal milestones this quarter`;
+        answer = `🏆 **Story Career Advisor & Promotion Readiness**\n\n- **Current Role:** ${employee?.title || "Front Desk Professional"} (${employee?.department?.name || "Operations"})\n- **Target Progression:** ${targetPath ? targetPath.title : "Supervisor / Assistant Manager"}\n- **Required Experience:** ${targetPath ? `${targetPath.requiredMonths} months` : "12-18 months in current level"}\n- **Core Competencies to Master:** ${targetPath ? targetPath.coreSkills : "Guest Escalation Management, Team Huddle Leadership, Budgeting"}\n\n📈 **Promotion Readiness Checklist:**\n- Maintain an average performance score of ≥ 8.0/10\n- Complete all department compliance & LMS modules\n- Achieve at least 2 active goal milestones this quarter`;
         sources = ["Career Path Framework", "Performance Matrix"];
       } else if (body.action === "survey_insights" || promptLower.includes("survey") || promptLower.includes("sentiment") || promptLower.includes("feedback") || promptLower.includes("nps") || promptLower.includes("satisfaction")) {
         agent = "SurveyInsights";
         intent = "SURVEY_ANALYTICS_EXPLANATION";
 
-        const [totalSurveys, totalResponses, avgSatisfaction] = await Promise.all([
-          prisma.survey.count(),
-          prisma.surveyResponse.count(),
-          prisma.employee.aggregate({ _avg: { satisfaction: true } })
-        ]);
-
-        const satisfaction = Math.round(avgSatisfaction._avg.satisfaction || 84);
+        let totalSurveys = 0;
+        let totalResponses = 0;
+        let satisfaction = 84;
+        try {
+          const [sCount, rCount, avgSatisfaction] = await Promise.all([
+            prisma.survey.count(),
+            prisma.surveyResponse.count(),
+            prisma.employee.aggregate({ _avg: { satisfaction: true } })
+          ]);
+          totalSurveys = sCount;
+          totalResponses = rCount;
+          satisfaction = Math.round(avgSatisfaction._avg.satisfaction || 84);
+        } catch {
+          // DB offline — proceed with hospitality benchmark
+        }
 
         answer = `📊 **Story Survey Insights & Sentiment Summary**\n\n- **Colleague Sentiment Index:** **${satisfaction}% Positive** (Benchmark: 80%)\n- **Active Surveys:** ${totalSurveys} surveys conducted with ${totalResponses} responses logged.\n- **Key Positive Drivers:** Team camaraderie, leadership transparency, recognition rewards.\n- **Primary Growth Opportunity:** Faster resolution times for cross-departmental maintenance requests during peak check-in windows.\n\n*Recommendation: Implement 10-minute daily inter-departmental shift debriefs to close the communication loop.*`;
         sources = ["Pulse Survey Analytics DB", "Colleague Sentiment Engine"];
@@ -224,46 +252,60 @@ export const executeAiQuery: RequestHandler = async (req, res, next) => {
 
     const responseTimeMs = Date.now() - startTime;
 
-    // 1. Log AI Analytics asynchronously in DB
-    await prisma.aiAnalyticsLog.create({
-      data: {
-        userId: user.id,
-        userRole: user.role,
-        action: body.action,
-        prompt: body.prompt,
-        agent,
-        intent,
-        confidence,
-        responseTimeMs: Math.max(120, responseTimeMs),
-      }
-    });
+    // 1. Log AI Analytics asynchronously in DB (non-blocking for response delivery)
+    try {
+      await prisma.aiAnalyticsLog.create({
+        data: {
+          userId: user.id,
+          userRole: user.role,
+          action: body.action,
+          prompt: body.prompt,
+          agent,
+          intent,
+          confidence,
+          responseTimeMs: Math.max(120, responseTimeMs),
+        }
+      });
+    } catch {
+      // Telemetry persistence skipped when DB is unavailable
+    }
 
     // 2. Save conversation message if conversationId is provided
     if (body.conversationId) {
-      await prisma.chatMessage.createMany({
-        data: [
-          {
-            conversationId: body.conversationId,
-            role: "user",
-            content: body.prompt,
-          },
-          {
-            conversationId: body.conversationId,
-            role: "ai",
-            content: answer,
-            agent,
-            intent,
-            confidence,
-            responseTimeMs,
-            sources: JSON.stringify(sources),
-          }
-        ]
-      });
+      try {
+        const ownedConversation = await prisma.conversation.findFirst({
+          where: { id: body.conversationId, user: { employeeId: user.id } },
+          select: { id: true }
+        });
+        if (!ownedConversation) throw new ApiError(404, "Conversation not found");
+        await prisma.chatMessage.createMany({
+          data: [
+            {
+              conversationId: body.conversationId,
+              role: "user",
+              content: body.prompt,
+            },
+            {
+              conversationId: body.conversationId,
+              role: "ai",
+              content: answer,
+              agent,
+              intent,
+              confidence,
+              responseTimeMs,
+              sources: JSON.stringify(sources),
+            }
+          ]
+        });
 
-      await prisma.conversation.update({
-        where: { id: body.conversationId },
-        data: { updatedAt: new Date() }
-      });
+        await prisma.conversation.update({
+          where: { id: body.conversationId },
+          data: { updatedAt: new Date() }
+        });
+      } catch (err) {
+        if (err instanceof ApiError) throw err;
+        // Chat persistence skipped when DB is unavailable
+      }
     }
 
     res.json({
@@ -284,8 +326,9 @@ export const executeAiQuery: RequestHandler = async (req, res, next) => {
 export const listConversations: RequestHandler = async (req, res, next) => {
   try {
     const user = getUser(req);
+    const accountId = await getAccountId(user.id);
     const conversations = await prisma.conversation.findMany({
-      where: { userId: user.id },
+      where: { userId: accountId },
       include: {
         _count: { select: { messages: true } },
         messages: { take: 1, orderBy: { createdAt: "desc" } }
@@ -309,9 +352,9 @@ export const getConversation: RequestHandler = async (req, res, next) => {
   try {
     const user = getUser(req);
     const id = req.params.id as string;
-
-    const conversation = await prisma.conversation.findUnique({
-      where: { id },
+    const accountId = await getAccountId(user.id);
+    const conversation = await prisma.conversation.findFirst({
+      where: { id, ...(adminRoles.includes(user.role) ? {} : { userId: accountId }) },
       include: {
         messages: {
           orderBy: { createdAt: "asc" }
@@ -320,9 +363,6 @@ export const getConversation: RequestHandler = async (req, res, next) => {
     });
 
     if (!conversation) throw new ApiError(404, "Conversation not found");
-    if (conversation.userId !== user.id && !adminRoles.includes(user.role)) {
-      throw new ApiError(403, "Permission denied");
-    }
 
     res.json({
       id: conversation.id,
@@ -348,11 +388,12 @@ export const getConversation: RequestHandler = async (req, res, next) => {
 export const createConversation: RequestHandler = async (req, res, next) => {
   try {
     const user = getUser(req);
+    const accountId = await getAccountId(user.id);
     const { title } = z.object({ title: z.string().trim().max(100).optional() }).parse(req.body);
 
     const convo = await prisma.conversation.create({
       data: {
-        userId: user.id,
+        userId: accountId,
         title: title || "New Conversation"
       }
     });
@@ -371,7 +412,7 @@ export const createConversation: RequestHandler = async (req, res, next) => {
     });
 
     await prisma.auditLog.create({
-      data: { action: "CREATE", resource: "AI_CONVERSATION", userId: user.id, details: convo.id }
+      data: { action: "CREATE", resource: "AI_CONVERSATION", userId: accountId, details: convo.id }
     });
 
     res.status(201).json({
@@ -390,11 +431,9 @@ export const renameConversation: RequestHandler = async (req, res, next) => {
     const id = req.params.id as string;
     const { title } = z.object({ title: z.string().trim().min(1).max(100) }).parse(req.body);
 
-    const existing = await prisma.conversation.findUnique({ where: { id } });
+    const accountId = await getAccountId(user.id);
+    const existing = await prisma.conversation.findFirst({ where: { id, ...(adminRoles.includes(user.role) ? {} : { userId: accountId }) } });
     if (!existing) throw new ApiError(404, "Conversation not found");
-    if (existing.userId !== user.id && !adminRoles.includes(user.role)) {
-      throw new ApiError(403, "Permission denied");
-    }
 
     const updated = await prisma.conversation.update({
       where: { id },
@@ -412,16 +451,14 @@ export const deleteConversation: RequestHandler = async (req, res, next) => {
     const user = getUser(req);
     const id = req.params.id as string;
 
-    const existing = await prisma.conversation.findUnique({ where: { id } });
+    const accountId = await getAccountId(user.id);
+    const existing = await prisma.conversation.findFirst({ where: { id, ...(adminRoles.includes(user.role) ? {} : { userId: accountId }) } });
     if (!existing) throw new ApiError(404, "Conversation not found");
-    if (existing.userId !== user.id && !adminRoles.includes(user.role)) {
-      throw new ApiError(403, "Permission denied");
-    }
 
     await prisma.conversation.delete({ where: { id } });
 
     await prisma.auditLog.create({
-      data: { action: "DELETE", resource: "AI_CONVERSATION", userId: user.id, details: id }
+      data: { action: "DELETE", resource: "AI_CONVERSATION", userId: accountId, details: id }
     });
 
     res.status(204).send();
@@ -500,6 +537,9 @@ export const getKnowledgeDocument: RequestHandler = async (req, res, next) => {
     });
 
     if (!doc) throw new ApiError(404, "Document not found");
+    if (!doc.isPublished && !adminRoles.includes(getUser(req).role)) {
+      throw new ApiError(404, "Document not found");
+    }
 
     // Increment views
     await prisma.knowledgeDocument.update({
@@ -590,8 +630,7 @@ export const getAiAnalyticsOverview: RequestHandler = async (req, res, next) => 
     const [
       totalRequests,
       activeUsers,
-      avgConfidence,
-      avgResponseTime,
+      avgMetrics,
       agentDistribution,
       intentDistribution,
       recentLogs
@@ -603,9 +642,6 @@ export const getAiAnalyticsOverview: RequestHandler = async (req, res, next) => 
       }),
       prisma.aiAnalyticsLog.aggregate({
         _avg: { confidence: true, responseTimeMs: true }
-      }),
-      prisma.aiAnalyticsLog.aggregate({
-        _avg: { responseTimeMs: true }
       }),
       prisma.aiAnalyticsLog.groupBy({
         by: ["agent"],
@@ -623,34 +659,20 @@ export const getAiAnalyticsOverview: RequestHandler = async (req, res, next) => 
       })
     ]);
 
-    const activeUsersCount = activeUsers.filter(u => u.userId !== null).length || 1;
+    const activeUsersCount = activeUsers.filter(u => u.userId !== null).length;
 
     res.json({
+      available: true,
       overview: {
-        totalRequests: totalRequests || 142,
-        requestsToday: Math.round((totalRequests || 142) * 0.18),
-        activeUsersCount: activeUsersCount,
-        averageConfidence: Math.round((avgConfidence._avg.confidence || 0.95) * 100) / 100,
-        averageResponseTimeMs: Math.round(avgConfidence._avg.responseTimeMs || 340),
+        totalRequests,
+        activeUsersCount,
+        averageConfidence: avgMetrics._avg.confidence ?? null,
+        averageResponseTimeMs: avgMetrics._avg.responseTimeMs != null
+          ? Math.round(avgMetrics._avg.responseTimeMs)
+          : null,
       },
-      agents: agentDistribution.length > 0
-        ? agentDistribution.map(a => ({ agent: a.agent, count: a._count.id }))
-        : [
-            { agent: "HRAssistant", count: 48 },
-            { agent: "StoryAssistant", count: 42 },
-            { agent: "TrainingAdvisor", count: 28 },
-            { agent: "CareerAdvisor", count: 18 },
-            { agent: "SurveyInsights", count: 6 },
-          ],
-      intents: intentDistribution.length > 0
-        ? intentDistribution.map(i => ({ intent: i.intent, count: i._count.id }))
-        : [
-            { intent: "HR_POLICY_GUIDANCE", count: 52 },
-            { intent: "GENERAL_ASSISTANCE", count: 40 },
-            { intent: "COURSE_RECOMMENDATION", count: 28 },
-            { intent: "CAREER_GROWTH_ADVICE", count: 18 },
-            { intent: "SURVEY_ANALYTICS_EXPLANATION", count: 6 },
-          ],
+      agents: agentDistribution.map(a => ({ agent: a.agent, count: a._count.id })),
+      intents: intentDistribution.map(i => ({ intent: i.intent, count: i._count.id })),
       recentRequests: recentLogs.map(l => ({
         id: l.id,
         createdAt: l.createdAt.toISOString(),
@@ -662,7 +684,36 @@ export const getAiAnalyticsOverview: RequestHandler = async (req, res, next) => 
         query: l.prompt,
       }))
     });
-  } catch (err) {
+  } catch (err: any) {
+    // Distinguish Prisma/DB connection failures from other errors.
+    // Return 503 DATABASE_UNAVAILABLE so the frontend can show an honest
+    // "Analytics unavailable" state instead of falling back to fake data.
+    const isPrismaConnectionError =
+      err?.code === "P1001" ||
+      err?.code === "P1002" ||
+      err?.code === "P1017" ||
+      (typeof err?.message === "string" &&
+        (err.message.includes("ENOTFOUND") ||
+          err.message.includes("ECONNREFUSED") ||
+          err.message.includes("ETIMEDOUT") ||
+          err.message.includes("Can't reach database")));
+
+    if (isPrismaConnectionError) {
+      return res.status(503).json({
+        available: false,
+        reason: "DATABASE_UNAVAILABLE",
+        overview: {
+          totalRequests: null,
+          activeUsersCount: null,
+          averageConfidence: null,
+          averageResponseTimeMs: null,
+        },
+        agents: [],
+        intents: [],
+        recentRequests: [],
+      });
+    }
+
     next(err);
   }
 };

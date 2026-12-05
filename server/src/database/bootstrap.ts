@@ -77,7 +77,7 @@ async function safeUpsertDepartment(dept: { name: string; code: string }) {
  */
 export async function bootstrapProductionDatabase() {
   const adminEmail = process.env.INITIAL_ADMIN_EMAIL || "admin@hotels-story.com";
-  const initialPassword = process.env.INITIAL_ADMIN_PASSWORD || "HospitalityAdmin2026!";
+  const initialPassword = process.env.INITIAL_ADMIN_PASSWORD;
 
   // 1. Provision Canonical Departments
   const createdDepts: Record<string, string> = {};
@@ -93,6 +93,10 @@ export async function bootstrapProductionDatabase() {
   });
 
   if (!existingUser) {
+    if (!initialPassword || initialPassword.length < 16) {
+      throw new Error("INITIAL_ADMIN_PASSWORD must be explicitly configured with at least 16 characters before creating the initial administrator.");
+    }
+
     let adminEmployee = await prisma.employee.findUnique({
       where: { email: adminEmail }
     });

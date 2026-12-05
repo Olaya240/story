@@ -308,7 +308,15 @@ export const createReview: RequestHandler = async (req, res, next) => {
     if (!managerRoles.includes(user.role)) throw new ApiError(403, "Only managers can create review cycles");
 
     const body = reviewInput.parse(req.body);
-    const reviewerId = body.reviewerId || user.id;
+    const employee = await prisma.employee.findUnique({
+      where: { id: body.employeeId },
+      select: { id: true, department: { select: { name: true } } },
+    });
+    if (!employee) throw new ApiError(404, "Employee not found");
+    if (user.role === "DEPARTMENT_MANAGER" && employee.department.name !== user.department) {
+      throw new ApiError(403, "Cannot create a review outside your department");
+    }
+    const reviewerId = user.role === "DEPARTMENT_MANAGER" ? user.id : body.reviewerId || user.id;
 
     const review = await prisma.performanceReview.create({
       data: {

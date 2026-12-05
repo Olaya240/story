@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type RequestHandler } from "express";
 import { authenticate } from "../middlewares/auth.js";
 import {
   listNotifications,
@@ -15,18 +15,24 @@ import {
   upload
 } from "../controllers/upload.controller.js";
 
-export const featureRoutes = Router();
-featureRoutes.use(authenticate);
+export const createFeatureRoutes = (authenticateMiddleware: RequestHandler = authenticate) => {
+  const router = Router();
+  router.use(authenticateMiddleware);
 
 // Notifications
-featureRoutes.get("/notifications", listNotifications);
-featureRoutes.get("/notifications/unread-count", getUnreadCount);
-featureRoutes.patch("/notifications/read-all", markAllNotificationsRead);
-featureRoutes.delete("/notifications/clear-all", clearAllNotifications);
-featureRoutes.patch("/notifications/:id/read", markNotificationRead);
-featureRoutes.delete("/notifications/:id", deleteNotification);
+  router.get("/notifications", listNotifications);
+  router.get("/notifications/unread-count", getUnreadCount);
+  router.patch("/notifications/read-all", markAllNotificationsRead);
+  router.delete("/notifications/clear-all", clearAllNotifications);
+  router.patch("/notifications/:id/read", markNotificationRead);
+  router.delete("/notifications/:id", deleteNotification);
 
 // File Uploads
-featureRoutes.post("/upload", upload.single("file"), handleFileUpload);
-featureRoutes.get("/uploads", listFileUploads);
-featureRoutes.delete("/uploads/:id", deleteFileUpload);
+  router.post("/upload", upload.single("file"), handleFileUpload);
+  router.get("/uploads", listFileUploads);
+  router.delete("/uploads/:id", deleteFileUpload);
+
+  return router;
+};
+
+export const featureRoutes = createFeatureRoutes();

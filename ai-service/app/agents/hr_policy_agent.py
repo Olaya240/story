@@ -25,3 +25,7 @@ class HRPolicyAgent(BaseAgent):
     @property
     def target_collections(self) -> list[str]:
         return ["hr_policies"]
+
+    @property
+    def requires_grounding(self) -> bool:
+        return True

@@ -1,6 +1,6 @@
 # db/models package — SQLAlchemy ORM models
-# Import all models here so that Base.metadata knows about all tables.
-# Required for Alembic autogenerate and create_all() to work.
+# Import all models so startup can compare the required table names with the
+# externally provisioned schema without creating or changing tables.
 
 from app.db.models.user import User
 from app.db.models.department import Department

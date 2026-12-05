@@ -53,6 +53,7 @@ class Retriever:
         top_k: int = 5,
         min_score: Optional[float] = None,
         tenant_id: str = "default",
+        tenant_ids: Optional[list[str]] = None,
     ) -> list[RetrievedChunk]:
         """
         Retrieve relevant knowledge chunks matching query and intent.
@@ -75,6 +76,7 @@ class Retriever:
                     query=query,
                     n_results=top_k,
                     tenant_id=tenant_id,
+                    tenant_ids=tenant_ids,
                 )
                 all_results.extend(results)
             except Exception as e:

@@ -29,3 +29,4 @@ class AgentResponse(BaseModel):
     confidence: float = Field(..., description="Classifier confidence score (0.0 to 1.0)")
     sources: list[SourceCitation] = Field(default_factory=list, description="Knowledge sources used in answer generation")
     answer: str = Field(..., description="Grounded AI response content")
+    conversation_id: Optional[str] = Field(default=None, description="Persisted conversation identifier")

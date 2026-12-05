@@ -126,12 +126,19 @@ function ProfilePanel({ employee, onClose }: { employee: Employee; onClose: () =
 
       {/* Actions */}
       <div className="px-5 pt-2 pb-6 mt-auto flex items-center gap-2">
-        <button className="flex-1 py-2.5 rounded-xl bg-[#6B5B1E] hover:bg-[#5A4B17] text-white text-sm font-semibold transition-colors">
-          Send Message
-        </button>
-        <button className="w-10 h-10 rounded-xl border border-gray-200 flex items-center justify-center text-gray-500 hover:bg-gray-50 transition-colors">
-          <MoreHorizontal className="w-4 h-4" />
-        </button>
+        <a
+          href={`mailto:${employee.email}?subject=${encodeURIComponent("Story Connect Inquiry")}`}
+          className="flex-1 py-2.5 rounded-xl bg-[#6B5B1E] hover:bg-[#5A4B17] text-white text-sm font-semibold text-center transition-colors inline-block"
+        >
+          Send Email
+        </a>
+        <a
+          href={`/app/employees/${employee.id}`}
+          className="px-3.5 py-2.5 rounded-xl border border-gray-200 text-xs font-semibold text-gray-700 hover:bg-gray-50 transition-colors"
+          title="View Full Profile"
+        >
+          Profile
+        </a>
       </div>
     </motion.div>
   );

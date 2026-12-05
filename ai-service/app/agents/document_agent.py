@@ -25,3 +25,7 @@ class DocumentAssistantAgent(BaseAgent):
     @property
     def target_collections(self) -> list[str]:
         return ["general_docs"]
+
+    @property
+    def requires_grounding(self) -> bool:
+        return True

@@ -22,7 +22,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.chat import router as chat_router
 from app.api.knowledge import router as knowledge_router
 from app.config import get_settings
-from app.db.database import close_db, init_db
+from app.db.database import close_db, validate_db_schema
 from app.models.chat_models import HealthResponse
 from app.utils.logger import setup_logger
 
@@ -38,7 +38,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
     """
     Application lifespan context manager.
 
-    Startup: Initialize DB tables, log configuration.
+    Startup: Log configuration without mutating the database schema.
     Shutdown: Dispose DB connection pool, log goodbye.
     """
     # ── Startup ───────────────────────────────────────────────────────────────
@@ -50,9 +50,11 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
     logger.info(f"  [DEBUG]  Debug mode      : {settings.debug}")
     logger.info("=" * 60)
 
-    # Initialize PostgreSQL (create tables if not exist)
-    # Safe to call when DATABASE_URL is not set — logs a warning and skips.
-    await init_db()
+    try:
+        await validate_db_schema()
+    except Exception:
+        await close_db()
+        raise
 
     yield  # Application runs here
 
@@ -82,12 +84,10 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    # TODO: Restrict allow_origins to your frontend domain in production
-    # e.g., allow_origins=["https://storyconnect.app"]
-    allow_origins=["*"],
+    allow_origins=settings.cors_origins,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization", "Accept"],
 )
 
 

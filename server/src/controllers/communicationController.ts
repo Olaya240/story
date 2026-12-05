@@ -10,6 +10,13 @@ function getUser(req: Express.Request) {
   return req.user;
 }
 
+function canViewPost(user: NonNullable<Express.Request["user"]>, post: { status: string; scope: string; targetDepartment: string | null }) {
+  if (post.status !== "PUBLISHED") return false;
+  if (user.role === "ADMINISTRATOR" || user.role === "HR_MANAGER") return true;
+  if (post.scope === "COMPANY") return true;
+  return post.scope === "DEPARTMENT" && post.targetDepartment === user.department;
+}
+
 /**
  * Write an audit log entry without blocking the business operation.
  * req.user.id is an Employee.id, but AuditLog.userId references the User table.
@@ -101,10 +108,10 @@ export const listPosts: RequestHandler = async (req, res, next) => {
       where.scope = "COMPANY";
     } else if (scope === "DEPARTMENT") {
       where.scope = "DEPARTMENT";
-      if (department) {
-        where.targetDepartment = department;
-      } else if (user.role === "EMPLOYEE" || user.role === "DEPARTMENT_MANAGER") {
+      if (user.role === "EMPLOYEE" || user.role === "DEPARTMENT_MANAGER") {
         where.targetDepartment = user.department;
+      } else if (department) {
+        where.targetDepartment = department;
       }
     } else {
       if (user.role === "EMPLOYEE" || user.role === "DEPARTMENT_MANAGER") {
@@ -268,7 +275,7 @@ export const getPost: RequestHandler = async (req, res, next) => {
       }
     });
 
-    if (!p) {
+    if (!p || !canViewPost(user, p)) {
       throw new ApiError(404, "Post not found");
     }
 
@@ -340,8 +347,10 @@ export const createPost: RequestHandler = async (req, res, next) => {
     const user = getUser(req);
     const body = postInput.parse(req.body);
 
-    if (body.scope === "DEPARTMENT" && !body.targetDepartment) {
-      body.targetDepartment = user.department;
+    if (body.scope === "DEPARTMENT") {
+      if (user.role === "EMPLOYEE" || user.role === "DEPARTMENT_MANAGER" || !body.targetDepartment) {
+        body.targetDepartment = user.department;
+      }
     }
 
     const post = await prisma.post.create({
@@ -417,6 +426,11 @@ export const updatePost: RequestHandler = async (req, res, next) => {
     }
 
     const body = postInput.partial().parse(req.body);
+    const effectiveScope = body.scope ?? existing.scope;
+    const isDepartmentBoundUser = user.role === "EMPLOYEE" || user.role === "DEPARTMENT_MANAGER";
+    const effectiveTargetDepartment = effectiveScope === "DEPARTMENT"
+      ? (isDepartmentBoundUser ? user.department : (body.targetDepartment ?? existing.targetDepartment))
+      : null;
 
     const updated = await prisma.post.update({
       where: { id },
@@ -424,7 +438,7 @@ export const updatePost: RequestHandler = async (req, res, next) => {
         title: body.title,
         content: body.content,
         scope: body.scope,
-        targetDepartment: body.targetDepartment,
+        targetDepartment: effectiveTargetDepartment,
         status: body.status,
         pinned: body.pinned !== undefined && managerRoles.includes(user.role as any) ? body.pinned : existing.pinned,
         recognitionBadge: body.recognitionBadge,
@@ -477,7 +491,7 @@ export const toggleReaction: RequestHandler = async (req, res, next) => {
       where: { id: postId },
       include: { author: { include: { user: true } } }
     });
-    if (!post) throw new ApiError(404, "Post not found");
+    if (!post || !canViewPost(user, post)) throw new ApiError(404, "Post not found");
 
     const existingReaction = await prisma.postReaction.findUnique({
       where: {
@@ -543,7 +557,7 @@ export const addComment: RequestHandler = async (req, res, next) => {
       where: { id: postId },
       include: { author: { include: { user: true } } }
     });
-    if (!post) throw new ApiError(404, "Post not found");
+    if (!post || !canViewPost(user, post)) throw new ApiError(404, "Post not found");
 
     if (body.parentId) {
       const parentComment = await prisma.postComment.findUnique({
@@ -650,7 +664,9 @@ export const listAnnouncements: RequestHandler = async (req, res, next) => {
     const user = getUser(req);
     const priority = typeof req.query.priority === "string" ? req.query.priority : undefined;
     const scope = typeof req.query.scope === "string" ? req.query.scope : undefined;
-    const status = typeof req.query.status === "string" ? req.query.status : "ACTIVE";
+    const requestedStatus = typeof req.query.status === "string" ? req.query.status : "ACTIVE";
+    // Employees consume published announcements only; do not let a query parameter expose archived content.
+    const status = user.role === "EMPLOYEE" ? "ACTIVE" : requestedStatus;
     const page = Math.max(1, Number(req.query.page) || 1);
     const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 10));
 
@@ -876,7 +892,10 @@ export const deleteAnnouncement: RequestHandler = async (req, res, next) => {
 
 export const getCommunicationAnalytics: RequestHandler = async (req, res, next) => {
   try {
-    getUser(req);
+    const user = getUser(req);
+    if (!managerRoles.includes(user.role as any)) {
+      throw new ApiError(403, "Communication analytics are restricted to managers and HR administrators");
+    }
 
     const [
       totalPosts,

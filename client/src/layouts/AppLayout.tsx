@@ -126,7 +126,7 @@ function SidebarUserCard({ user }: { user: { name: string; title?: string; avata
         </div>
         <button
           className="p-1 text-gray-400 hover:text-gray-600 transition-colors"
-          onClick={() => { logout(); navigate("/login"); }}
+          onClick={async () => { await logout(); navigate("/login"); }}
           aria-label="Sign out"
         >
           <LogOut className="w-3.5 h-3.5" />
@@ -178,6 +178,7 @@ function getRoleNavItems(role?: string) {
         { label: "Career",          to: "/app/career",       icon: BriefcaseBusiness },
         { label: "News",            to: "/app/news",         icon: Newspaper },
         { label: "AI Assistant",     to: "/app/ai-assistant", icon: Bot },
+        { label: "Settings",        to: "/app/settings",     icon: Settings },
         { label: "Notifications",   to: "/app/notifications",icon: Bell },
       ];
     case "EMPLOYEE":
@@ -192,6 +193,7 @@ function getRoleNavItems(role?: string) {
         { label: "Recognition",     to: "/app/recognition",  icon: Award },
         { label: "Surveys",          to: "/app/surveys",      icon: BookOpen },
         { label: "AI Assistant",     to: "/app/ai-assistant", icon: Bot },
+        { label: "Settings",        to: "/app/settings",     icon: Settings },
         { label: "Notifications",   to: "/app/notifications",icon: Bell },
       ];
   }
@@ -281,120 +283,22 @@ function TopHeader({ onMenuClick, onSearchOpen, onAiOpen, user }: {
         {/* Vertical Divider */}
         <div className="h-6 w-[1px] bg-[#d1c5af]/60" />
 
-        {/* Instant Role Switcher Dropdown */}
-        <div className="relative group">
-          <button
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#FAF5E6] border border-[#F0E4C3] text-xs font-bold text-[#8B7319] hover:bg-[#F5ECCF] transition-all shadow-2xs"
-            title="Switch Dashboard Role"
-          >
-            <span className="flex items-center gap-1.5">
-              {user?.role === "HR_MANAGER" ? (
-                <><Crown className="w-3.5 h-3.5" /> HR Manager</>
-              ) : user?.role === "DEPARTMENT_MANAGER" ? (
-                <><Building2 className="w-3.5 h-3.5" /> Dept Manager</>
-              ) : user?.role === "ADMINISTRATOR" ? (
-                <><Shield className="w-3.5 h-3.5" /> Super Admin</>
-              ) : (
-                <><User className="w-3.5 h-3.5" /> Employee</>
-              )}
-            </span>
-          </button>
-
-          {/* Quick Dropdown Menu */}
-          <div className="absolute right-0 top-full mt-1 hidden group-hover:flex flex-col w-48 bg-white border border-gray-200 rounded-xl shadow-lg p-1.5 z-50">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400 px-2.5 py-1">Switch Dashboard Role</p>
-            <button
-              onClick={() => {
-                const hrUser = {
-                  id: "emp-hr-01",
-                  name: "Sophia Laurent",
-                  email: "sophia.laurent@hotels-story.com",
-                  role: "HR_MANAGER",
-                  department: "People & Culture",
-                  title: "Director of People & Culture",
-                  avatar: "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=256&q=80"
-                };
-                window.localStorage.setItem("story-user", JSON.stringify(hrUser));
-                window.location.reload();
-              }}
-              className={cn(
-                "flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-semibold text-left transition-colors",
-                user?.role === "HR_MANAGER" ? "bg-[#FAF5E6] text-[#8B7319]" : "text-gray-700 hover:bg-gray-50"
-              )}
-            >
-              <span className="flex items-center gap-1.5"><Crown className="w-3.5 h-3.5 text-[#C9A227]" /> HR Manager</span>
-              {user?.role === "HR_MANAGER" && <span className="text-[10px] text-[#8B7319]">Active</span>}
-            </button>
-
-            <button
-              onClick={() => {
-                const deptManager = {
-                  id: "emp-001",
-                  name: "Redoine El Fakir",
-                  email: "redoine.elfakir@hotels-story.com",
-                  role: "DEPARTMENT_MANAGER",
-                  department: "Rooms",
-                  title: "Manager Room Service",
-                  avatar: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=256&q=80"
-                };
-                window.localStorage.setItem("story-user", JSON.stringify(deptManager));
-                window.location.reload();
-              }}
-              className={cn(
-                "flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-semibold text-left transition-colors",
-                user?.role === "DEPARTMENT_MANAGER" ? "bg-[#FAF5E6] text-[#8B7319]" : "text-gray-700 hover:bg-gray-50"
-              )}
-            >
-              <span className="flex items-center gap-1.5"><Building2 className="w-3.5 h-3.5 text-[#C9A227]" /> Dept Manager</span>
-              {user?.role === "DEPARTMENT_MANAGER" && <span className="text-[10px] text-[#8B7319]">Active</span>}
-            </button>
-
-            <button
-              onClick={() => {
-                const empUser = {
-                  id: "emp-003",
-                  name: "Rehab Waaziz",
-                  email: "rehab.waaziz@hotels-story.com",
-                  role: "EMPLOYEE",
-                  department: "Guest Relations",
-                  title: "Front Desk Agent",
-                  avatar: "https://images.unsplash.com/photo-1531123897727-8f129e1688ce?auto=format&fit=crop&w=256&q=80"
-                };
-                window.localStorage.setItem("story-user", JSON.stringify(empUser));
-                window.location.reload();
-              }}
-              className={cn(
-                "flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-semibold text-left transition-colors",
-                user?.role === "EMPLOYEE" ? "bg-[#FAF5E6] text-[#8B7319]" : "text-gray-700 hover:bg-gray-50"
-              )}
-            >
-              <span className="flex items-center gap-1.5"><User className="w-3.5 h-3.5 text-[#C9A227]" /> Employee</span>
-              {user?.role === "EMPLOYEE" && <span className="text-[10px] text-[#8B7319]">Active</span>}
-            </button>
-
-            <button
-              onClick={() => {
-                const adminUser = {
-                  id: "emp-admin-01",
-                  name: "Arthur Pendelton",
-                  email: "arthur.pendelton@hotels-story.com",
-                  role: "ADMINISTRATOR",
-                  department: "Engineering",
-                  title: "System Super Admin",
-                  avatar: "https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?auto=format&fit=crop&w=256&q=80"
-                };
-                window.localStorage.setItem("story-user", JSON.stringify(adminUser));
-                window.location.reload();
-              }}
-              className={cn(
-                "flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-semibold text-left transition-colors",
-                user?.role === "ADMINISTRATOR" ? "bg-[#FAF5E6] text-[#8B7319]" : "text-gray-700 hover:bg-gray-50"
-              )}
-            >
-              <span className="flex items-center gap-1.5"><Shield className="w-3.5 h-3.5 text-[#C9A227]" /> Super Admin</span>
-              {user?.role === "ADMINISTRATOR" && <span className="text-[10px] text-[#8B7319]">Active</span>}
-            </button>
-          </div>
+        {/* Verified Server Role Badge (Read-only) */}
+        <div
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#FAF5E6] border border-[#F0E4C3] text-xs font-bold text-[#8B7319] shadow-2xs"
+          title={`Authenticated Role: ${user?.role || "EMPLOYEE"}`}
+        >
+          <span className="flex items-center gap-1.5">
+            {user?.role === "HR_MANAGER" ? (
+              <><Crown className="w-3.5 h-3.5 text-[#C9A227]" /> HR Manager</>
+            ) : user?.role === "DEPARTMENT_MANAGER" ? (
+              <><Building2 className="w-3.5 h-3.5 text-[#C9A227]" /> Dept Manager</>
+            ) : user?.role === "ADMINISTRATOR" ? (
+              <><Shield className="w-3.5 h-3.5 text-[#C9A227]" /> Super Admin</>
+            ) : (
+              <><User className="w-3.5 h-3.5 text-[#C9A227]" /> Employee</>
+            )}
+          </span>
         </div>
 
         {/* Profile Avatar */}

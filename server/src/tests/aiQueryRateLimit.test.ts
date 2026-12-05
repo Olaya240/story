@@ -35,7 +35,7 @@ import express from "express";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import type { SharedRateLimitStore } from "../middlewares/rateLimiter.js";
-import { createUserRateLimiter } from "../middlewares/rateLimiter.js";
+import { createUserRateLimiter, resolveUserRateLimitStore } from "../middlewares/rateLimiter.js";
 import { moduleRoutes } from "../routes/moduleRoutes.js";
 import { ApiError } from "../middlewares/error.js";
 
@@ -428,6 +428,55 @@ testCase("[SEC-04] Unrelated route (POST /api/courses) RBAC guard still fires co
       403,
       `Expected 403 from RBAC guard on POST /api/courses for EMPLOYEE, got ${res.status}`
     );
+  } finally {
+    await close();
+  }
+});
+
+// ── Test 9: Local dev fallback enforces limits in-memory without Upstash ──────
+testCase("[SEC-04] Non-production without Upstash falls back to in-memory store and enforces 429", async () => {
+  const localStore = resolveUserRateLimitStore({
+    nodeEnv: "development",
+    upstashUrl: undefined,
+    upstashToken: undefined,
+  });
+  const { baseUrl, close } = await startTestServer({ store: localStore, maxRequests: 2 });
+  try {
+    const headers = {
+      "Content-Type": "application/json",
+      "X-Test-User-Id": "user-local-fallback",
+      "X-Test-Role": "EMPLOYEE",
+    };
+    const r1 = await fetch(`${baseUrl}/api/ai/query`, { method: "POST", headers, body: JSON.stringify({ prompt: "1" }) });
+    const r2 = await fetch(`${baseUrl}/api/ai/query`, { method: "POST", headers, body: JSON.stringify({ prompt: "2" }) });
+    const r3 = await fetch(`${baseUrl}/api/ai/query`, { method: "POST", headers, body: JSON.stringify({ prompt: "3" }) });
+    assert.notEqual(r1.status, 503, `Expected non-503 on 1st local request, got ${r1.status}`);
+    assert.notEqual(r2.status, 503, `Expected non-503 on 2nd local request, got ${r2.status}`);
+    assert.equal(r3.status, 429, `Expected 429 on 3rd local request, got ${r3.status}`);
+  } finally {
+    await close();
+  }
+});
+
+// ── Test 10: Production without Upstash fails closed with 503 ─────────────────
+testCase("[SEC-04] Production without Upstash uses upstashStore and fails closed with 503", async () => {
+  const prodStore = resolveUserRateLimitStore({
+    nodeEnv: "production",
+    upstashUrl: undefined,
+    upstashToken: undefined,
+  });
+  const { baseUrl, close } = await startTestServer({ store: prodStore, maxRequests: 20 });
+  try {
+    const res = await fetch(`${baseUrl}/api/ai/query`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Test-User-Id": "user-prod-failclosed",
+        "X-Test-Role": "EMPLOYEE",
+      },
+      body: JSON.stringify({ prompt: "prod" }),
+    });
+    assert.equal(res.status, 503, `Expected 503 in production without Upstash, got ${res.status}`);
   } finally {
     await close();
   }

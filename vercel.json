@@ -10,11 +10,23 @@
   "rewrites": [
     {
       "source": "/api/(.*)",
-      "destination": "/api"
+      "destination": "/api/$1"
     },
     {
-      "source": "/health(.*)",
-      "destination": "/api"
+      "source": "/health",
+      "destination": "/api/health"
+    },
+    {
+      "source": "/health/",
+      "destination": "/api/health"
+    },
+    {
+      "source": "/health/ready",
+      "destination": "/api/health/ready"
+    },
+    {
+      "source": "/health/ready/",
+      "destination": "/api/health/ready"
     },
     {
       "source": "/((?!api/|health|assets/|images/|videos/|favicon\\.ico).*)",

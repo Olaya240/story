@@ -40,6 +40,8 @@ class OllamaService:
         self,
         prompt: str,
         system_prompt: Optional[str] = None,
+        temperature: Optional[float] = None,
+        max_tokens: Optional[int] = None,
     ) -> str:
         """
         Send a prompt to Ollama and return the model's text response.
@@ -66,6 +68,13 @@ class OllamaService:
 
         if system_prompt:
             payload["system"] = system_prompt
+        if temperature is not None or max_tokens is not None:
+            options: dict = {}
+            if temperature is not None:
+                options["temperature"] = temperature
+            if max_tokens is not None:
+                options["num_predict"] = max_tokens
+            payload["options"] = options
 
         logger.info(f"-> Ollama [{self.model}] | {url}")
         logger.debug(f"Prompt preview: {prompt[:120].replace(chr(10), ' ')}...")
@@ -140,6 +149,13 @@ class OllamaService:
 
         if system_prompt:
             payload["system"] = system_prompt
+        if temperature is not None or max_tokens is not None:
+            options: dict = {}
+            if temperature is not None:
+                options["temperature"] = temperature
+            if max_tokens is not None:
+                options["num_predict"] = max_tokens
+            payload["options"] = options
 
         logger.info(f"-> Ollama STREAM [{self.model}] | {url}")
 

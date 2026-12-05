@@ -1,6 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
-import { demoPassword, employees, news, recognitions, surveys } from "@story/shared";
+import { employees, news, recognitions, surveys } from "@story/shared";
 
 const prisma = new PrismaClient();
 
@@ -18,8 +18,24 @@ const lmsCourses = [
 ] as const;
 
 async function main() {
+  const seedPassword = process.env.SEED_SYNTHETIC_PASSWORD;
+  if (process.env.NODE_ENV === "production" || process.env.ALLOW_SYNTHETIC_SEED !== "true") {
+    throw new Error("Synthetic seed is disabled unless ALLOW_SYNTHETIC_SEED=true outside production.");
+  }
+  if (!seedPassword || seedPassword.length < 16) {
+    throw new Error("SEED_SYNTHETIC_PASSWORD must be explicitly supplied with at least 16 characters.");
+  }
+  const databaseUrl = process.env.DATABASE_URL;
+  const parsedDatabaseUrl = databaseUrl ? new URL(databaseUrl) : null;
+  if (
+    !parsedDatabaseUrl || !["postgres:", "postgresql:"].includes(parsedDatabaseUrl.protocol) ||
+    !["localhost", "127.0.0.1", "::1"].includes(parsedDatabaseUrl.hostname)
+  ) {
+    throw new Error("Synthetic seed requires an explicitly configured loopback PostgreSQL database.");
+  }
+
   console.log("Seeding Story Connect database...");
-  const passwordHash = await bcrypt.hash(demoPassword, 12);
+  const passwordHash = await bcrypt.hash(seedPassword, 12);
 
   const employeeIdMap: Record<string, string> = {};
 

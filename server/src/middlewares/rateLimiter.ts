@@ -45,6 +45,7 @@ export const PASSWORD_RESET_WINDOW_MS = 15 * 60 * 1000;
 export const PASSWORD_RESET_REQUEST_LIMIT = 30;
 export const PASSWORD_RESET_ATTEMPT_LIMIT = 10;
 export const PASSWORD_RESET_ACCOUNT_LIMIT = 5;
+export const PASSWORD_RESET_REQUEST_ACCOUNT_LIMIT = 5;
 const passwordResetMessage = "Too many password reset attempts from this IP, please try again after 15 minutes.";
 
 export const sharedRateLimitIncrementScript = `
@@ -169,26 +170,65 @@ export const passwordResetAccountRateLimiter = createAccountRateLimiter(
   PASSWORD_RESET_WINDOW_MS
 );
 
+export const passwordResetRequestAccountRateLimiter = createAccountRateLimiter(
+  "request-by-account",
+  PASSWORD_RESET_REQUEST_ACCOUNT_LIMIT,
+  PASSWORD_RESET_WINDOW_MS
+);
+
+const createInMemoryRateLimitStore = (): SharedRateLimitStore => {
+  const buckets = new Map<string, { count: number; resetAt: number }>();
+  return {
+    async increment(key, windowMs) {
+      const now = Date.now();
+      const entry = buckets.get(key);
+      if (!entry || now > entry.resetAt) {
+        buckets.set(key, { count: 1, resetAt: now + windowMs });
+        return 1;
+      }
+      entry.count += 1;
+      return entry.count;
+    }
+  };
+};
+
+export const resolveUserRateLimitStore = (opts?: {
+  store?: SharedRateLimitStore;
+  nodeEnv?: string;
+  upstashUrl?: string;
+  upstashToken?: string;
+}): SharedRateLimitStore => {
+  if (opts?.store) return opts.store;
+  const nodeEnv = opts?.nodeEnv ?? env.NODE_ENV;
+  const upstashUrl = opts?.upstashUrl ?? env.UPSTASH_REDIS_REST_URL;
+  const upstashToken = opts?.upstashToken ?? env.UPSTASH_REDIS_REST_TOKEN;
+  if (nodeEnv !== "production" && (!upstashUrl || !upstashToken)) {
+    return createInMemoryRateLimitStore();
+  }
+  return upstashStore;
+};
+
 // ── Per-authenticated-user rate limiter ───────────────────────────────────────
 //
 // Keys limits on req.user.id (the DB-verified employee ID set by the JWT
 // authenticate middleware).  The raw ID is HMAC-hashed before storage so Redis
 // keys never contain plain identifiers.
 //
-// Failure policy: fail-closed.  When the backing store is unavailable the
-// limiter returns HTTP 503 ("AI assistant is temporarily unavailable") rather
-// than silently allowing unlimited requests.  This prevents the store failure
-// from becoming a cost-bypass vector while remaining consistent with the
-// password-reset limiter's existing precedent in this codebase.
+// Failure policy:
+//   - Production: fail-closed via Upstash Redis (HTTP 503 if unavailable).
+//   - Local development (NODE_ENV !== "production" without Upstash credentials):
+//     falls back to an in-memory per-user store so local dev works without Redis
+//     while still enforcing rate limits.
 //
 // The store parameter is injectable for tests; production uses upstashStore.
 export const createUserRateLimiter = (
   scope: string,
   maxRequests: number,
   windowMs: number,
-  store: SharedRateLimitStore = upstashStore
-) =>
-  async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  store?: SharedRateLimitStore
+) => {
+  const activeStore = resolveUserRateLimitStore({ store });
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const user = req.user;
     if (!user) {
       // authenticate middleware runs before moduleRoutes in production (app.ts
@@ -204,7 +244,7 @@ export const createUserRateLimiter = (
         .update(user.id)
         .digest("hex");
       const key = `story-connect:rate-limit:${scope}:${hashedId}`;
-      const count = await store.increment(key, windowMs);
+      const count = await activeStore.increment(key, windowMs);
 
       if (count > maxRequests) {
         const retryAfterSeconds = Math.ceil(windowMs / 1000);
@@ -222,6 +262,7 @@ export const createUserRateLimiter = (
       next(new ApiError(503, "AI assistant is temporarily unavailable. Please try again shortly."));
     }
   };
+};
 
 export const aiQueryRateLimiter = createUserRateLimiter(
   "ai-query",

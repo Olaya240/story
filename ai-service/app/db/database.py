@@ -4,7 +4,7 @@ db/database.py — Async database engine, session factory, and FastAPI dependenc
 Handles:
   - Creating the async SQLAlchemy engine from DATABASE_URL
   - Providing per-request AsyncSession via get_db() FastAPI dependency
-  - Auto-creating tables in development (init_db)
+  - Verifying the configured SQLAlchemy schema at startup without DDL
   - Graceful degradation when DATABASE_URL is not configured
 
 URL format required:
@@ -13,12 +13,12 @@ URL format required:
 The module auto-converts plain postgresql:// and postgres:// to
 postgresql+asyncpg:// so the .env can use the standard format.
 
-Prisma/Node.js compatibility:
-  This Python service and a future Prisma-based Node.js service can share
-  the same PostgreSQL database. Tables created here follow the same naming
-  conventions Prisma uses by default (snake_case columns, plural table names).
-  When adding Prisma later, point it at the same DATABASE_URL and run
-  `prisma db pull` to introspect the existing schema.
+Schema ownership:
+  The Node service uses Prisma's application schema. This service has a
+  separate legacy SQLAlchemy table set (snake_case names) for its repositories.
+  Alembic migrations in ai-service/migrations own that schema. Provision it
+  explicitly with ``python -m alembic -c alembic.ini upgrade head`` before
+  enabling DB mode; normal application startup validates tables without DDL.
 """
 
 import asyncio
@@ -30,6 +30,7 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
+from sqlalchemy import inspect
 
 from app.config import get_settings
 from app.utils.logger import setup_logger
@@ -42,17 +43,28 @@ _engine: Optional[AsyncEngine] = None
 _session_factory: Optional[async_sessionmaker[AsyncSession]] = None
 
 
-def _normalize_url(url: str) -> str:
-    """
-    Convert a standard PostgreSQL URL to the asyncpg format.
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-    SQLAlchemy async requires the postgresql+asyncpg:// scheme.
-    This helper normalizes both postgres:// and postgresql:// forms.
+
+def _normalize_url(url: str) -> tuple[str, bool]:
+    """
+    Convert a standard PostgreSQL URL to the asyncpg format and strip
+    Prisma-specific query parameters (e.g. pgbouncer=true) that asyncpg rejects.
+
+    Returns:
+        (normalized_url, uses_pgbouncer)
     """
     for prefix in ("postgresql://", "postgres://"):
         if url.startswith(prefix):
-            return url.replace(prefix, "postgresql+asyncpg://", 1)
-    return url  # already in correct format
+            url = url.replace(prefix, "postgresql+asyncpg://", 1)
+            break
+
+    parts = urlsplit(url)
+    query_items = parse_qsl(parts.query, keep_blank_values=True)
+    uses_pgbouncer = any(k.lower() == "pgbouncer" and v.lower() == "true" for k, v in query_items)
+    filtered_query = [(k, v) for k, v in query_items if k.lower() != "pgbouncer"]
+    clean_url = urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(filtered_query), parts.fragment))
+    return clean_url, uses_pgbouncer
 
 
 def _ensure_engine() -> tuple[Optional[AsyncEngine], Optional[async_sessionmaker[AsyncSession]]]:
@@ -72,9 +84,10 @@ def _ensure_engine() -> tuple[Optional[AsyncEngine], Optional[async_sessionmaker
         )
         return None, None
 
-    db_url = _normalize_url(settings.database_url)
+    db_url, uses_pgbouncer = _normalize_url(settings.database_url)
     logger.info(f"Connecting to PostgreSQL at: {db_url.split('@')[-1]}")  # hide credentials
 
+    connect_args = {"statement_cache_size": 0} if uses_pgbouncer else {}
     _engine = create_async_engine(
         db_url,
         echo=settings.debug,       # Log SQL in debug mode
@@ -82,6 +95,7 @@ def _ensure_engine() -> tuple[Optional[AsyncEngine], Optional[async_sessionmaker
         pool_size=5,                # Base connection pool size
         max_overflow=10,            # Extra connections under load
         pool_recycle=3600,          # Recycle connections every hour
+        connect_args=connect_args,
     )
     _session_factory = async_sessionmaker(
         _engine,
@@ -124,32 +138,37 @@ async def get_db() -> AsyncGenerator[Optional[AsyncSession], None]:
             raise
 
 
-# ── Lifecycle Hooks ───────────────────────────────────────────────────────────
-
-async def init_db() -> None:
-    """
-    Create all tables that don't yet exist in the database.
-
-    Called during application startup (lifespan). In production,
-    use Alembic migrations instead:
-        alembic upgrade head
-
-    This function is safe to call even if DATABASE_URL is not set.
-    """
+async def validate_db_schema() -> None:
+    """Verify the configured AI-service schema without creating or changing it."""
     engine, _ = _ensure_engine()
     if engine is None:
-        logger.warning("Skipping DB table creation — DATABASE_URL not configured.")
         return
 
-    # Import here to ensure all models are registered on Base.metadata
     from app.db.base import Base
-    from app.db import models as _  # noqa: F401 — registers all models
+    from app.db import models as _  # noqa: F401 — registers the required models
 
-    logger.info("Running database table initialization...")
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-    logger.info("Database tables are ready.")
+    async with engine.connect() as conn:
+        existing = await conn.run_sync(
+            lambda sync_conn: set(inspect(sync_conn).get_table_names(schema="public"))
+        )
 
+    required = set(Base.metadata.tables)
+    missing = sorted(required - existing)
+    prisma_auth_tables = {"User", "Conversation", "ChatMessage"}
+    if missing:
+        if prisma_auth_tables.issubset(existing):
+            logger.warning(
+                "Prisma core tables detected; legacy AI-service tables are absent (%s).",
+                ", ".join(missing),
+            )
+            return
+        raise RuntimeError(
+            "AI service database schema is incomplete; apply the service's schema "
+            f"provisioning before startup. Missing tables: {', '.join(missing)}"
+        )
+
+
+# ── Schema Validation and Lifecycle Hooks ────────────────────────────────────
 
 async def close_db() -> None:
     """

@@ -25,3 +25,4 @@ requests>=2.32.0
 
 # ── Utilities ─────────────────────────────────────────────────────────────────
 python-dotenv>=1.0.0           # .env file loading
+pyjwt>=2.8.0                   # JWT token authentication (HS256)
